@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Characters;
 using global::NoWebGame.Combat.Mechanisms;
 using global::NoWebGame.Combat.Stacks.Definitions;
@@ -102,6 +103,8 @@ namespace NoWebGame.Entities.Summon
 
         protected void OnEnabled()
         {
+            GameplayTraceHooks.Entity(this,"observed");
+            GameplayTraceHooks.Entity(this,"enabled");
             _attacker?.Resume();
             if (_subscribedTicker != null) return;
             if (global::NoWebGame.Systems.Time.Time.Ticker != null && _subscribedTicker == null)
@@ -117,6 +120,7 @@ namespace NoWebGame.Entities.Summon
 
         private void OnDisable()
         {
+            GameplayTraceHooks.Entity(this,"disabled");
             _attacker?.Suspend("OwnerDisabled");
             _actBridge?.ClearMovementInput();
 
@@ -124,7 +128,7 @@ namespace NoWebGame.Entities.Summon
             _subscribedTicker = null;
         }
 
-        private void OnDestroy() => _attacker?.Dispose();
+        private void OnDestroy() { GameplayTraceHooks.Entity(this,"destroyed"); _attacker?.Dispose(); }
 
         private void TickHandler(long tick)
         {

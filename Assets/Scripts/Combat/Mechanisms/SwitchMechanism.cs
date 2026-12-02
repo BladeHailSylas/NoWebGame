@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Stacks.Definitions;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Combat.Casting;
@@ -44,6 +45,7 @@ namespace NoWebGame.Combat.Mechanisms
 
             if (ctx.SwitchSelection != null)
             {
+                ctx.SwitchSelection.Observe(ctx.Trace,ctx.Var,"executing");
                 SkillUtils.ActivateChain(new[] { ctx.SwitchSelection.Branch }, ctx, trigger: "SwitchSelected");
                 return;
             }
@@ -72,6 +74,10 @@ namespace NoWebGame.Combat.Mechanisms
                 selected = mech.defaultFollowUp;
             }
 
+            GameplayTraceHooks.Observe(TraceCategory.VariableSwitch,ctx.Trace,"SwitchSelected",r=> {
+                r.phase="direct";r.links.receiptId=GameplayTraceHooks.Identity(ctx.Var.Consumption);
+                r.values=new[]{TraceValue.Boolean("consume",Consume),TraceValue.Boolean("defaultBranch",!chosen),TraceValue.Text("branchType",selected?.mechanism?.GetType().FullName),TraceValue.Integer("capturedAmount",ctx.Var.Amount)};
+            });
             SkillUtils.ActivateChain(new[] { selected }, ctx, trigger: "new[] { selected }");
         }
     }

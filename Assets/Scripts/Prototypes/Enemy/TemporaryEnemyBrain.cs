@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Entities.Core;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Systems.Data;
@@ -63,6 +64,11 @@ namespace NoWebGame.Prototypes.Enemy
                 // 요청마다 대상과 이 AI 활성 주기를 보존합니다. 다음 판단으로 앞 요청을 덮어쓰지 않습니다.
                 var request = new ExplicitAttackTarget(_caster, LastTarget, relations,
                     () => _running && (_isEnabled == null || _isEnabled()));
+                GameplayTraceHooks.Observe(TraceCategory.InputAI,request.Trace,"AIChoice",r=> {
+                    r.links.targetId=GameplayTraceHooks.Identity(LastTarget.transform);
+                    r.values=new[]{TraceValue.Text("decision","Attack"),TraceValue.Integer("decisionCount",DecisionCount),TraceValue.Text("relations",relations.ToString()),
+                        TraceValue.Number("minRange",_attack.MinRange),TraceValue.Number("maxRange",_attack.MaxRange)};
+                });
                 AttackLog.Write(request.Trace, "AIDecision", $"action=Attack decision={DecisionCount} {request.Describe(_attack)}");
                 _act.ExecuteAttack(SkillSlot.Attack, request);
             }
@@ -74,6 +80,11 @@ namespace NoWebGame.Prototypes.Enemy
                     4 => new Vector2(1, 1).normalized, 5 => new Vector2(1, -1).normalized,
                     6 => new Vector2(-1, -1).normalized, _ => new Vector2(-1, 1).normalized
                 };
+                GameplayTraceHooks.Observe(TraceCategory.InputAI,default,"AIChoice",r=> {
+                    r.links.actorId=GameplayTraceHooks.Identity(_caster.transform);r.reason="NoTarget";
+                    r.values=new[]{TraceValue.Text("decision","Wander"),TraceValue.Integer("decisionCount",DecisionCount),
+                        GameplayTraceHooks.Position("movement",Movement,true),GameplayTraceHooks.Position("movement",Movement,false)};
+                });
                 _act.SetMovementInput(Movement);
             }
             if (_log) Debug.Log($"[TemporaryAI] tick={tick}, caster={_caster.name}, target={(LastTarget ? LastTarget.name : "none")}, mask={_relations}, move={Movement}");

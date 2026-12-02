@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Systems.Data;
 using global::NoWebGame.Diagnostics.Runtime;
@@ -32,6 +33,7 @@ namespace NoWebGame.Combat.Stats
         public int Speed { get; private set; }
         public bool IsDead { get; private set; }
         internal event Action Died;
+        internal Transform TraceOwner; // 진단 식별에만 사용하며 게임 상태 판단에는 관여하지 않습니다.
 
         public List<byte> DamageReduction { get; private set; } = new();
         public List<byte> ArmorPenetration { get; private set; } = new();
@@ -56,6 +58,7 @@ namespace NoWebGame.Combat.Stats
 
         public void ResetToBase()
         {
+            var previousHp=Health; var previousMana=Mana; var previousArmor=Armor; var previousAttack=AttackDamage;
             // 활성 Stack의 기여를 보존합니다. 범위 검증도 상태를 바꾸기 전에 끝냅니다.
             GetResetBuffStats(out var attack, out var armor, out var speed);
             MaxHealth = BaseHealth;
@@ -68,6 +71,12 @@ namespace NoWebGame.Combat.Stats
             Shield = 0;
             SpecialShield = 0;
             IsDead = false;
+            GameplayTraceHooks.Observe(TraceCategory.Stats,default,"StatsReset",r=> {
+                r.links.ownerId=GameplayTraceHooks.Identity(TraceOwner);
+                r.values=new[]{TraceValue.Text("statsId",GameplayTraceHooks.Identity(this)),TraceValue.Integer("hpBefore",previousHp),TraceValue.Integer("hpAfter",Health),
+                    TraceValue.Integer("manaBefore",previousMana),TraceValue.Integer("manaAfter",Mana),TraceValue.Integer("armorBefore",previousArmor),TraceValue.Integer("armorAfter",Armor),
+                    TraceValue.Integer("attackBefore",previousAttack),TraceValue.Integer("attackAfter",AttackDamage),TraceValue.Boolean("preservedContributions",true)};
+            });
         }
         // ===== Damage / Stat Manipulation =====
         public bool CanSpendMana(int amount) => amount >= 0 && Mana >= amount;
@@ -99,8 +108,12 @@ namespace NoWebGame.Combat.Stats
 
         private void ApplyDamage(DamageData data)
         {
-            if (IsDead || data.Value <= 0) { AttackLog.Write(data.Trace, "DamageSkipped", $"reason={(IsDead ? "AlreadyDead" : "NonPositiveValue")}"); return; }
-            var hpBefore = Health; var shieldBefore = Shield; var specialBefore = SpecialShield;
+            if (IsDead || data.Value <= 0) { GameplayTraceHooks.Observe(TraceCategory.Stats,data.Trace,"DamageApplied",r=> {
+                r.phase="skipped";r.reason=IsDead?"AlreadyDead":"NonPositiveValue";
+                r.links.targetId=GameplayTraceHooks.Identity(TraceOwner);
+                r.values=new[]{TraceValue.Integer("hpBefore",Health),TraceValue.Integer("hpAfter",Health),TraceValue.Boolean("deadAfter",IsDead)};
+            }); AttackLog.Write(data.Trace, "DamageSkipped", $"reason={(IsDead ? "AlreadyDead" : "NonPositiveValue")}"); return; }
+            var hpBefore = Health; var shieldBefore = Shield; var specialBefore = SpecialShield; var deadBefore=IsDead;
 
             // -- Percent damage types --
             var damage = data.Type switch
@@ -113,8 +126,35 @@ namespace NoWebGame.Combat.Stats
 
             var rawDamage = damage;
             // -- Armor & reduction --
+            var armorAtCalculation=Armor;
+            double drProduct=0, drClamped=0, beforeInteger=damage, armorFactor=0;
             if (data.Type != DamageType.Fixed)
-                damage = (int)(damage * DamageReductionCalc(Armor, data.APRatio, TotalDamageReduction() * data.Amplitude));
+            {
+                drClamped=CalculateDamageReduction(out drProduct);
+                // 기존 연산 순서와 마지막 int 변환 위치를 유지합니다. 기록을 위해 재계산하지 않습니다.
+                beforeInteger=damage * DamageReductionCalc(out armorFactor, armorAtCalculation, data.APRatio, drClamped * data.Amplitude);
+                damage=(int)beforeInteger;
+            }
+            GameplayTraceHooks.Observe(TraceCategory.Stats,data.Trace,"DamageCalculated",r=> {
+                r.values=new[]{TraceValue.Number("raw",rawDamage),TraceValue.Integer("armor",armorAtCalculation),TraceValue.Number("ap",data.APRatio),
+                    new TraceValue{name="drProduct",kind="number",number=drProduct,known=data.Type!=DamageType.Fixed},
+                    new TraceValue{name="drClamped",kind="number",number=drClamped,known=data.Type!=DamageType.Fixed},
+                    TraceValue.Number("floor",0.15),TraceValue.Number("amplitude",data.Amplitude),TraceValue.Number("beforeInteger",beforeInteger),
+                    new TraceValue{name="afterInteger",kind="number",number=damage,known=data.Type!=DamageType.Fixed},TraceValue.Number("damageAfterMitigation",damage),
+                    new TraceValue{name="armorFactor",kind="number",number=armorFactor,known=data.Type!=DamageType.Fixed},TraceValue.Boolean("fixedBypass",data.Type==DamageType.Fixed)};
+            });
+            var appliedObserved=false;
+            void ObserveApplied()
+            {
+                appliedObserved=true;
+                GameplayTraceHooks.Observe(TraceCategory.Stats,data.Trace,"DamageApplied",r=> {
+                    r.phase="beforeDeathCallback";r.links.targetId=GameplayTraceHooks.Identity(TraceOwner);
+                    r.values=new[]{TraceValue.Text("statsId",GameplayTraceHooks.Identity(this)),TraceValue.Integer("hpBefore",hpBefore),TraceValue.Integer("hpAfter",Health),
+                        TraceValue.Integer("shieldBefore",shieldBefore),TraceValue.Integer("shieldAfter",Shield),
+                        TraceValue.Integer("specialBefore",specialBefore),TraceValue.Integer("specialAfter",SpecialShield),
+                        TraceValue.Boolean("deadBefore",deadBefore),TraceValue.Boolean("deadAfter",IsDead)};
+                });
+            }
 
             // -- Apply shield layers --
             var remaining = damage;
@@ -139,19 +179,22 @@ namespace NoWebGame.Combat.Stats
                 if (Health <= 0)
                 {
                     IsDead = true;
+                    ObserveApplied();
                     Debug.Log("Oof");
                     // 비활성화나 다음 Tick을 기다리지 않고 대기 Cast를 무효화합니다.
                     Died?.Invoke();
                 }
             }
+            if (!appliedObserved) ObserveApplied();
             AttackLog.Write(data.Trace, "DamageApplied", $"raw={rawDamage} calculated={damage} health={hpBefore}->{Health} healthDelta={Health - hpBefore} shield={shieldBefore}->{Shield} specialShield={specialBefore}->{SpecialShield} dead={IsDead}");
             AttackLog.Write(data.Trace, "DamageMath", $"armor={Armor} ap={data.APRatio} amplitude={data.Amplitude} reduction={TotalDamageReduction()} remaining={remaining}", true);
         }
 
         // ===== Math Helpers =====
-        private double DamageReductionCalc(int armor, double apRatio = 0, double damageRatio = 1)
+        private double DamageReductionCalc(out double factor, int armor, double apRatio = 0, double damageRatio = 1)
         {
-            return 8000 / (8000 + armor * (1 - apRatio)) * damageRatio;
+            factor=8000 / (8000 + armor * (1 - apRatio));
+            return factor * damageRatio;
         }
 
         public double TotalArmorPenetration()
@@ -163,7 +206,8 @@ namespace NoWebGame.Combat.Stats
             return 1 - total;
         }
 
-        public double TotalDamageReduction()
+        public double TotalDamageReduction() => CalculateDamageReduction(out _);
+        private double CalculateDamageReduction(out double product)
         {
             var total = 1.0;
             foreach (var dr in DamageReduction)
@@ -172,6 +216,7 @@ namespace NoWebGame.Combat.Stats
 
             // 잔여 피해 배율은 소수를 유지합니다. 정수 피해 변환은 ApplyDamage에서만 수행합니다.
             // 여러 DR의 곱셈 합성 후 최소 15%의 피해가 남도록 제한합니다.
+            product=total;
             return Math.Max(0.15, total);
         }
 
@@ -197,18 +242,39 @@ namespace NoWebGame.Combat.Stats
         public bool TryApply(BuffData buff)
         {
             if (!applier.TryGetValue(buff.Type, out var modify)) return false;
+            var before=CaptureOrdinaryBuff();
             modify(this, buff);
+            ObserveOrdinaryBuff(buff,before);
             return true;
 
         }
         public bool TryRemove(BuffData buff)
         {
             if (!remover.TryGetValue(buff.Type, out var modify)) return false;
+            var before=CaptureOrdinaryBuff();
             modify(this, buff);
+            ObserveOrdinaryBuff(buff,before);
             return true;
 
         }
 
+        private (int attack,int armor,int speed,int apCount,int drCount) CaptureOrdinaryBuff()
+        {
+            if(TraceRecorder.Current?.CanObserve(TraceCategory.Buff)!=true)return default;
+            try{return (AttackDamage,Armor,Speed,ArmorPenetration.Count,DamageReduction.Count);}
+            catch{TraceRecorder.Current?.ObservationFailed();return default;}
+        }
+        private void ObserveOrdinaryBuff(BuffData buff,(int attack,int armor,int speed,int apCount,int drCount) before)
+        {
+            GameplayTraceHooks.Observe(TraceCategory.Buff,default,
+                buff.Type is EffectType.APBoost or EffectType.DRBoost?"PercentageContributionChanged":"BuffContributionChanged",r=> {
+                r.links.ownerId=GameplayTraceHooks.Identity(TraceOwner);r.phase="ordinary";
+                r.values=new[]{TraceValue.Text("source","ordinary"),TraceValue.Text("type",buff.Type.ToString()),TraceValue.Integer("requested",buff.Value),
+                    TraceValue.Integer("attackBefore",before.attack),TraceValue.Integer("attackAfter",AttackDamage),TraceValue.Integer("armorBefore",before.armor),TraceValue.Integer("armorAfter",Armor),
+                    TraceValue.Integer("speedBefore",before.speed),TraceValue.Integer("speedAfter",Speed),TraceValue.Integer("apCountBefore",before.apCount),TraceValue.Integer("apCountAfter",ArmorPenetration.Count),
+                    TraceValue.Integer("drCountBefore",before.drCount),TraceValue.Integer("drCountAfter",DamageReduction.Count),TraceValue.Number("apAfter",TotalArmorPenetration()),TraceValue.Number("drAfter",TotalDamageReduction())};
+            });
+        }
         private void CreateBuffers()
         {
             applier = new Dictionary<EffectType, Action<StatsContainer, BuffData>>

@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Characters;
 using global::NoWebGame.Combat.Casting;
 using global::NoWebGame.Combat.Mechanisms;
@@ -47,6 +48,19 @@ namespace NoWebGame.Combat.Casting
         private readonly Dictionary<SkillSlot, CastCommit> _pending = new();
         private readonly Dictionary<SkillSlot, long> _lastCommitTick = new();
         public bool IsPending(SkillSlot slot) => _pending.ContainsKey(slot);
+        internal void TraceSnapshot(string testId,string runId,string snapshotId)
+        {
+            foreach(SkillSlot slot in System.Enum.GetValues(typeof(SkillSlot)))
+                GameplayTraceHooks.Observe(TraceCategory.Scenario,default,"ScenarioSnapshot",r=> {
+                    r.phase="castSlot";r.links.ownerId=GameplayTraceHooks.Identity(_caster);
+                    _onCooldown.TryGetValue(slot,out var cooldown);_pending.TryGetValue(slot,out var pending);
+                    r.values=new[]{TraceValue.Text("testId",testId),TraceValue.Text("runId",runId),TraceValue.Text("snapshotId",snapshotId),
+                        TraceValue.Text("slot",slot.ToString()),TraceValue.Boolean("pending",pending!=null),TraceValue.Boolean("cooldown",_onCooldown.ContainsKey(slot)),
+                        TraceValue.Text("reservation",cooldown.ToString()),TraceValue.Text("pendingState",pending?.State.ToString()),
+                        TraceValue.Text("commandId",pending==null?null:GameplayTraceHooks.Id(pending.Trace.CommandId)),
+                        TraceValue.Integer("queuedRequests",_collectingCasts.Count+_resolvingCasts.Count),TraceValue.Boolean("suspended",_suspended),TraceValue.Boolean("disposed",_disposed)};
+                });
+        }
         private readonly Context _context;
         private readonly CommandCollector _collector;
         private readonly Transform _caster;
@@ -91,6 +105,7 @@ namespace NoWebGame.Combat.Casting
                         if (_context.DelayScheduler.IsCompleted(delayId, tick))
                         {
                             _context.DelayScheduler.Remove(delayId);
+                            GameplayTraceHooks.Reservation(default,_context.DelayScheduler,_caster,delayId,"removed","CooldownCompleted");
                             completedSlots.Add(kv.Key);
                         }
                     }
@@ -124,8 +139,16 @@ namespace NoWebGame.Combat.Casting
             if (_disposed) return;
             _disposed = true; Suspend("OwnerDestroyed");
             // 비활성화 때는 CD를 유지하지만, 영구 파괴된 소유자의 예약은 더 이상 조회되지 않습니다.
-            foreach (var delay in _onCooldown.Values) _context.DelayScheduler?.Remove(delay);
+            foreach (var delay in _onCooldown.Values)
+            {
+                _context.DelayScheduler?.Remove(delay);
+                GameplayTraceHooks.Reservation(default,_context.DelayScheduler,_caster,delay,"removed","OwnerDestroyed");
+            }
             _onCooldown.Clear(); _lastCommitTick.Clear();
+            GameplayTraceHooks.Observe(TraceCategory.Lifetime,default,"OwnerDisposed",r=> {
+                r.links.ownerId=GameplayTraceHooks.Identity(_caster);r.phase="attacker";
+                r.values=new[]{TraceValue.Integer("pendingCount",_pending.Count),TraceValue.Integer("cooldownCount",_onCooldown.Count)};
+            });
         }
         public void CancelPending(string reason)
         {
@@ -158,6 +181,9 @@ namespace NoWebGame.Combat.Casting
         public AttackTrace BeginInput(SkillSlot slot, AttackTrace trace = default)
         {
             if (trace.AttackId == 0) trace = AttackTrace.Root(_caster);
+            GameplayTraceHooks.Observe(TraceCategory.InputAI,trace,"InputObserved",r=> {
+                r.values=new[]{TraceValue.Text("slot",slot.ToString()),TraceValue.Text("inputPhase","AttackRequest"),TraceValue.Text("source","Attacker.BeginInput")};
+            });
             AttackLog.Write(trace, "Input", $"slot={slot}");
             return trace;
         }
@@ -166,8 +192,12 @@ namespace NoWebGame.Combat.Casting
         {
             var collectorGeneration = _collector ? _collector.Generation : -1;
             var reason = ValidateLifetime(_generation, collectorGeneration);
-            if (reason != null) { AttackLog.Write(trace, "InputRejected", $"reason={reason} slot={slot}"); return; }
+            if (reason != null) { GameplayTraceHooks.Observe(TraceCategory.CastCommit,trace,"CastRejected",r=> { r.reason=reason;r.phase="enqueue";r.values=new[]{TraceValue.Text("slot",slot.ToString())}; }); AttackLog.Write(trace, "InputRejected", $"reason={reason} slot={slot}"); return; }
             _collectingCasts.Add(new CastInput(slot, target, trace, _generation, collectorGeneration));
+            GameplayTraceHooks.Observe(TraceCategory.CastCommit,trace,"CastRequestQueued",r=> {
+                r.links.targetId=GameplayTraceHooks.Identity(target?.Target ? target.Target.transform : null);
+                r.values=new[]{TraceValue.Text("slot",slot.ToString()),TraceValue.Boolean("targetKnown",target!=null)};
+            });
             AttackLog.Write(trace, "InputQueued", $"slot={slot} target={AttackLog.Identity(target?.Target)}");
         }
 
@@ -186,7 +216,7 @@ namespace NoWebGame.Combat.Casting
             if (input.Target != null && rootMode != TargetMode.TowardsEntity)
             { RejectCast(input, tick, "UnsupportedExplicitTargetMode"); return; }
 
-            if (!TryCaptureRootVariable(binding.skillData.mechanismData.mechanism, out var variable, out var reason))
+            if (!TryCaptureRootVariable(binding.skillData.mechanismData.mechanism, input.Trace, out var variable, out var reason))
             { RejectCast(input, tick, reason); return; }
             var command = CreateRootCommand(input, binding, rootMode, variable);
             if (_collector == null) { RejectCast(input, tick, "MissingCollector"); return; }
@@ -196,8 +226,15 @@ namespace NoWebGame.Combat.Casting
             TryAcceptPreparedRoot(input, tick, prepared, cost, cooldown);
         }
 
-        private static void RejectCast(CastInput input, long tick, string reason)
-            => AttackLog.Write(input.Trace, "CastRejected", $"reason={reason} slot={input.Slot} tick={tick}");
+        private void RejectCast(CastInput input, long tick, string reason)
+        {
+            GameplayTraceHooks.Observe(TraceCategory.CastCommit,input.Trace,"CastRejected",r=> {
+                r.reason=reason;r.values=new[]{TraceValue.Text("slot",input.Slot.ToString()),TraceValue.Integer("mana",_context.Stats.Stats.Mana),
+                    TraceValue.Boolean("pending",IsPending(input.Slot)),TraceValue.Boolean("cooldown",_onCooldown.TryGetValue(input.Slot,out var cd)&&!cd.Equals(default(DelayId))),
+                    TraceValue.Text("requestTick",tick.ToString(System.Globalization.CultureInfo.InvariantCulture))};
+            });
+            AttackLog.Write(input.Trace, "CastRejected", $"reason={reason} slot={input.Slot} tick={tick}");
+        }
 
         // 같은 시점의 기존 검사도 삭제하지 않습니다. 거절 우선순위와 비용 캡처 시점을 보존합니다.
         private bool TryValidateRootRequest(CastInput input, byte innoxiousCount, long tick,
@@ -228,7 +265,7 @@ namespace NoWebGame.Combat.Casting
             { Reject("AlreadyCommittedThisTick"); return false; }
             if (!_skills.TryGetValue(slot, out binding))
             {
-                AttackLog.Write(input.Trace, "CastRejected", "reason=MissingBinding");
+                Reject("MissingBinding");
                 return false;
             }
 
@@ -243,7 +280,7 @@ namespace NoWebGame.Combat.Casting
         }
 
         // 선택만 수행합니다. 정확한 수량 소비는 준비 후 수락 단계에 남깁니다.
-        private bool TryCaptureRootVariable(INewMechanism mechanism, out SwitchVariable variable, out string reason)
+        private bool TryCaptureRootVariable(INewMechanism mechanism, AttackTrace trace, out SwitchVariable variable, out string reason)
         {
             variable = default; reason = null;
             if (mechanism is SwitchMechanism switcher)
@@ -255,7 +292,7 @@ namespace NoWebGame.Combat.Casting
                     if (_context.VariableStorage == null) { reason = "MissingVariableStorage"; return false; }
                     if (!_context.VariableStorage.Has(sw.variable)) continue;
                     if (_context.StackManager == null) { reason = "MissingStackManager"; return false; }
-                    variable = _context.StackManager.CaptureVariable(sw.variable);
+                    variable = _context.StackManager.CaptureVariable(sw.variable,trace);
                     break;
                 }
             }
@@ -305,15 +342,23 @@ namespace NoWebGame.Combat.Casting
                 if (_pending.TryGetValue(slot, out var current) && ReferenceEquals(current, commit)) _pending.Remove(slot);
             });
             commit.Configure(prepared.Trace.CommandId, slot, cost, () => ValidateLifetime(input.Generation, input.CollectorGeneration));
+            commit.Trace=prepared.Trace; commit.ManaBefore=previousMana;
+            commit.CooldownBefore=hadCooldown && !previousCooldown.Equals(default(DelayId)); commit.PendingBefore=_pending.ContainsKey(slot);
+            commit.Receipt=prepared.Var.Consumption;
+            commit.ObserveAdmission();
             var committedCommand = prepared.WithCommit(commit);
             void ApplyResources()
             {
                 if (cooldown > 0) nextCooldown = _context.DelayScheduler.Start(tick, cooldown);
                 consumption = selection?.Begin(committedCommand.Var, tick);
+                commit.ConsumptionObservation=consumption;
                 if (!_context.Stats.TrySpendMana(cost)) throw new InvalidOperationException("ManaChangedBeforeCommit");
                 _onCooldown[slot] = nextCooldown; _pending.Add(slot, commit); _lastCommitTick[slot] = tick;
                 // 이 뒤에는 실패 가능한 도메인 작업/사용자 콜백 없이 Commit을 공개합니다.
                 consumption?.Complete();
+                // 원자 구간에는 scalar 복사만 둡니다. DTO/직렬화/관측 콜백은 Publish 뒤입니다.
+                commit.ManaAfter=_context.Stats.Stats.Mana; commit.CooldownAfter=!nextCooldown.Equals(default(DelayId));
+                commit.PendingAfter=true; commit.ResourcesCaptured=true; commit.CooldownId=nextCooldown;
             }
             void RollbackResources()
             {
@@ -322,6 +367,8 @@ namespace NoWebGame.Combat.Casting
                 _context.DelayScheduler.Remove(nextCooldown); _pending.Remove(slot);
                 if (hadCooldown) _onCooldown[slot] = previousCooldown; else _onCooldown.Remove(slot);
                 if (hadLast) _lastCommitTick[slot] = previousLast; else _lastCommitTick.Remove(slot);
+                commit.ManaAfter=_context.Stats.Stats.Mana; commit.CooldownAfter=commit.CooldownBefore;
+                commit.PendingAfter=false; commit.RollbackCaptured=true;
             }
             if (!_collector.TryAcceptRoot(committedCommand, ApplyResources, RollbackResources, out var reason)) Reject(reason);
         }

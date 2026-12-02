@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Characters;
 using global::NoWebGame.Combat.Stacks.Definitions;
 using global::NoWebGame.Combat.Targeting;
@@ -42,7 +43,7 @@ namespace NoWebGame.Entities.Player
     /// </summary>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "PlayerScripts.Core", "Assembly-CSharp", "PlayerEntity")]
 [DisallowMultipleComponent]
-    public sealed class PlayerEntity : Entity, IEntity, IDashable, ITeleportative
+    public sealed class PlayerEntity : Entity, ITracedStackReceiver, IEntity, IDashable, ITeleportative
     {
         [Header("Configuration")]
         [SerializeField] private CharacterSpec spec;
@@ -52,6 +53,7 @@ namespace NoWebGame.Entities.Player
         private InputSystem_Actions _controls;
         private Logger _logger;
         private Context _context;
+        internal override Context TraceContext => _context;
         private StatsBridge _statsBridge;
         private Mover _mover;
         private Attacker _attacker;
@@ -125,6 +127,8 @@ namespace NoWebGame.Entities.Player
 
         private void OnEnable()
         {
+            GameplayTraceHooks.Entity(this,"observed");
+            GameplayTraceHooks.Entity(this,"enabled");
             _attacker?.Resume();
             if (_controls == null)
             {
@@ -158,6 +162,7 @@ namespace NoWebGame.Entities.Player
 
         private void OnDisable()
         {
+            GameplayTraceHooks.Entity(this,"disabled");
             _attacker?.Suspend("OwnerDisabled");
             if (_controls != null)
             {
@@ -181,6 +186,7 @@ namespace NoWebGame.Entities.Player
 
         private void OnDestroy()
         {
+            GameplayTraceHooks.Entity(this,"destroyed");
             try { _attacker?.Dispose(); }
             finally { _stackManager?.Dispose(); }
         }
@@ -226,26 +232,31 @@ namespace NoWebGame.Entities.Player
 
         private void OnAttackPrepared(InputAction.CallbackContext ctx)
         {
+            GameplayTraceHooks.Input(transform,"Attack",ctx.phase.ToString());
             _actBridge.PrepareAttack(SkillSlot.Attack);
         }
 
         private void OnAttackReleased(InputAction.CallbackContext ctx)
         {
+            GameplayTraceHooks.Input(transform,"Attack",ctx.phase.ToString());
             _actBridge.ExecuteAttack(SkillSlot.Attack);
         }
 
         private void OnSkill1Released(InputAction.CallbackContext ctx)
         {
+            GameplayTraceHooks.Input(transform,"Skill1",ctx.phase.ToString());
             _actBridge.ExecuteAttack(SkillSlot.Skill1);
         }
 
         private void OnSkill2Released(InputAction.CallbackContext ctx)
         {
+            GameplayTraceHooks.Input(transform,"Skill2",ctx.phase.ToString());
             _actBridge.ExecuteAttack(SkillSlot.Skill2);
         }
 
         private void OnUltimateReleased(InputAction.CallbackContext ctx)
         {
+            GameplayTraceHooks.Input(transform,"Ultimate",ctx.phase.ToString());
             _actBridge.ExecuteAttack(SkillSlot.Ultimate);
         }
 
@@ -264,7 +275,7 @@ namespace NoWebGame.Entities.Player
         {
             foreach (var stack in _characterVariables)
             {
-                ApplyStack(new StackKey(stack), 0);
+                ApplyTracedStack(new StackKey(stack),0,1,default,new TraceRequestContext(default,"Initialization"));
             }
         }
 
@@ -286,6 +297,8 @@ namespace NoWebGame.Entities.Player
             gameObject.SetActive(false);
         }
 
+        public void ApplyTracedStack(StackKey key,long tick,int amount,StackMetadata metadata,TraceRequestContext trace)
+            => _stackManager.EnqueueStack(new StackDelta(key,amount,metadata,trace:trace));
         public new void ApplyStack(StackKey stackKey, long tick, int amount = 1, StackMetadata metadata = default)
         {
             if (metadata.Metadata is 0)

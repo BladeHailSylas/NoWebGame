@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Stacks.Definitions;
 using global::NoWebGame.Systems.Data;
 using global::NoWebGame.Combat.Casting;
@@ -71,9 +72,12 @@ namespace NoWebGame.Moves
         public bool TryExecute(CastContext ctx)
         {
             if (!ReferenceEquals(ctx.Mech, this))
-            { AttackLog.Write(ctx.Trace, "ExecutionAborted", "reason=MechanismMismatch"); return false; }
-            if (!SpatialExecution.TryPrepare(ctx, out var prepared, out _)) return false;
-            ExecuteCore(prepared);
+            { GameplayTraceHooks.Execution(ctx,"rejected","MechanismMismatch"); AttackLog.Write(ctx.Trace, "ExecutionAborted", "reason=MechanismMismatch"); return false; }
+            if (!SpatialExecution.TryPrepare(ctx, out var prepared, out var failure)) { GameplayTraceHooks.Execution(ctx,"rejected",failure.ToString()); return false; }
+            GameplayTraceHooks.Execution(prepared,"started");
+            try { ExecuteCore(prepared); }
+            catch (Exception error) { GameplayTraceHooks.Execution(prepared,"exception",error.GetType().Name); throw; }
+            GameplayTraceHooks.Execution(prepared,"returned");
             return true;
         }
         protected virtual void ExecuteCore(CastContext ctx) => Debug.LogError("Mechanism has no implementation.");

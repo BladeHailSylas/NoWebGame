@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Mechanisms;
 using global::NoWebGame.Combat.Targeting;
 using global::NoWebGame.Combat.Casting;
@@ -86,10 +87,17 @@ namespace NoWebGame.Combat.Casting
                     _scheduler.Remove(root.DelayId); root.Failed("CommitException");
                 }
                 reason = "CommitFailed:" + error.GetType().Name;
+                root.ObserveResources(false,reason);
+                root.ConsumptionObservation?.Observe(command.Trace);
                 AttackLog.Write(command.Trace, "CommitRejected", $"reason={reason} {root.Describe()}");
                 return false;
             }
             reason = "Allowed";
+            root.ObserveResources(true);
+            root.ConsumptionObservation?.Observe(command.Trace);
+            command.SwitchSelection?.Observe(command.Trace,command.Var,"admitted");
+            GameplayTraceHooks.Reservation(command.Trace,_scheduler,command.Caster,root.DelayId,"created","RootDelay");
+            if(root.CooldownAfter) GameplayTraceHooks.Reservation(command.Trace,_scheduler,command.Caster,root.CooldownId,"created","RootCooldown");
             AttackLog.Write(command.Trace, "Committed", root.Describe());
             Notify(command);
             return true;
@@ -119,9 +127,12 @@ namespace NoWebGame.Combat.Casting
             {
                 try { consumption?.Rollback(); }
                 finally { if (added) _collecting.RemoveAt(_collecting.Count - 1); }
+                consumption?.Observe(cmd.Trace);
                 ReportException(cmd, "AdmissionException", error);
                 return false;
             }
+            consumption?.Observe(cmd.Trace);
+            cmd.SwitchSelection?.Observe(cmd.Trace,cmd.Var,"admitted");
             Notify(cmd); return true;
         }
         private static bool Reject(SkillCommand cmd, string reason)
@@ -158,6 +169,7 @@ namespace NoWebGame.Combat.Casting
                         delay = cmd.Commit?.DelayId ?? _scheduler.Start(tick, cmd.Mech.DelayTicks);
                         scheduled = new ScheduledCommand { Command = cmd, DelayId = delay };
                         _scheduled.Add(scheduled);
+                        GameplayTraceHooks.Reservation(cmd.Trace,_scheduler,cmd.Caster,delay,"scheduled","Collector");
                         AttackLog.Write(cmd.Trace, "Scheduled", $"startTick={cmd.Commit?.CommitTick ?? tick} {cmd.Commit?.Describe()}");
                     }
                     catch (Exception error)
@@ -180,6 +192,7 @@ namespace NoWebGame.Combat.Casting
                     catch (Exception error)
                     { _scheduled.RemoveAt(i); _scheduler.Remove(entry.DelayId); ReportException(entry.Command, "ScheduleException", error); continue; }
                     _scheduled.RemoveAt(i); _scheduler.Remove(entry.DelayId);
+                    GameplayTraceHooks.Reservation(entry.Command.Trace,_scheduler,entry.Command.Caster,entry.DelayId,"removed","Dispatch");
                     try
                     {
                         if (!ValidateRoot(entry.Command)) continue;
@@ -212,6 +225,7 @@ namespace NoWebGame.Combat.Casting
         private void CancelRoot(SkillCommand cmd, string reason)
         {
             _scheduler?.Remove(cmd.Commit.DelayId);
+            GameplayTraceHooks.Reservation(cmd.Trace,_scheduler,cmd.Caster,cmd.Commit.DelayId,"removed",reason);
             if (cmd.Commit.Cancel(reason)) AttackLog.Write(cmd.Trace, "Cancelled", cmd.Commit.Describe());
         }
         public void CancelPending(Transform owner, string reason)

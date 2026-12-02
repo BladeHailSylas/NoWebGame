@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Combat.Presentation;
 using global::NoWebGame.Combat.Targeting;
@@ -38,32 +39,44 @@ namespace NoWebGame.Combat.Casting
             }
         }
 
+        private static void ObserveRejected(SkillCommand cmd,string reason) => GameplayTraceHooks.Observe(TraceCategory.Mechanism,cmd.Trace,"ExecutionFinished",r=> {
+            r.phase="rejected";r.reason=reason;r.values=new[]{TraceValue.Boolean("effectCompletionNotImplied",true)};
+        });
         private bool ActivateCore(in SkillCommand cmd)
         {
             if (cmd.Commit != null && cmd.Commit.State != CastCommitState.Executing)
-            { AttackLog.Write(cmd.Trace, "ExecutionRejected", "reason=RootNotDispatched"); return false; }
+            { ObserveRejected(cmd,"RootNotDispatched"); AttackLog.Write(cmd.Trace, "ExecutionRejected", "reason=RootNotDispatched"); return false; }
             SkillTarget target;
             TargetMode mode;
             if (cmd.Preparation == CastPreparationState.RootTargetPrepared)
             {
                 var validationReason = CastPreparation.ValidatePrepared(cmd);
                 if (validationReason != "Allowed")
-                { AttackLog.Write(cmd.Trace, "ExecutionRejected", $"reason={validationReason}"); cmd.Commit?.Aborted(validationReason); return false; }
+                { ObserveRejected(cmd,validationReason); AttackLog.Write(cmd.Trace, "ExecutionRejected", $"reason={validationReason}"); cmd.Commit?.Aborted(validationReason); return false; }
                 target = cmd.Target;
                 mode = cmd.TargetMode;
             }
             else if (!_preparation.TryResolveDeferred(cmd, out target, out mode, out var reason))
             {
+                ObserveRejected(cmd,reason);
                 AttackLog.Write(cmd.Trace, "ExecutionRejected", $"reason={reason}");
                 cmd.Commit?.Aborted(reason); return false;
             }
+            if (cmd.Preparation != CastPreparationState.RootTargetPrepared)
+                GameplayTraceHooks.Target(cmd.Trace,target,mode.ToString(),cmd.Targeting,cmd.Mask.value,"deferred");
             AttackLog.Write(cmd.Trace, "Execute", $"mechanism={cmd.Mech.GetType().Name} mode={mode} target={target} targetVersion={cmd.Targeting.Version} relations={cmd.Targeting.Relations} legacyQueryLayers={cmd.Mask.value} origin={cmd.Caster.position}");
             // 요청 시점이 아니라 실제 실행 직전에 한 번만 확정합니다. (0, 0)도 유효합니다.
             var origin = cmd.OriginCastPosition ?? (Vector2)cmd.Caster.position;
             var context = new CastContext(cmd.Mech, cmd.Caster, target, cmd.Damage, cmd.Var, mode, cmd.Exit, origin, cmd.Trace.Effect(), cmd.Source, cmd.SwitchSelection);
             if (cmd.Mech is NewMechanism mechanism)
             { if (!mechanism.TryExecute(context)) { cmd.Commit?.Aborted("SpatialPreparationFailed"); return false; } }
-            else cmd.Mech.Execute(context);
+            else
+            {
+                GameplayTraceHooks.Execution(context,"started");
+                try { cmd.Mech.Execute(context); }
+                catch (System.Exception error) { GameplayTraceHooks.Execution(context,"exception",error.GetType().Name); throw; }
+                GameplayTraceHooks.Execution(context,"returned");
+            }
             AttackLog.Write(cmd.Trace, "ExecuteReturned", "effectCompletion=NotImplied");
             // 효과가 이미 실행된 뒤 표시 실패로 같은 Cast를 재실행하지 않습니다.
             try { _displayer?.Display(cmd); }

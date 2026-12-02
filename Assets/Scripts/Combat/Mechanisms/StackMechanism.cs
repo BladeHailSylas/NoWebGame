@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Stacks.Definitions;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Systems.Data;
@@ -34,7 +35,14 @@ namespace NoWebGame.Combat.Mechanisms
                 return;
             }
 
-            stacker.ApplyStack(new StackKey(mech.stack, ctx.Caster.name, ctx.Caster), 65535, mech.amount);
+            var key=new StackKey(mech.stack, ctx.Caster.name, ctx.Caster);
+            if(stacker is ITracedStackReceiver traced)
+                traced.ApplyTracedStack(key,65535,mech.amount,default,new TraceRequestContext(ctx.Trace,"StackMechanism"));
+            else
+            {
+                GameplayTraceHooks.Observe(TraceCategory.Stack,ctx.Trace,"StackRequested",r=>{r.phase="untracedReceiver";r.reason="ReceiverDoesNotCarryContext";});
+                stacker.ApplyStack(key,65535,mech.amount);
+            }
             SkillUtils.ActivateChain(mech.onHit, ctx, trigger: "onHit");
             SkillUtils.ActivateChain(mech.onExpire, ctx, trigger: "onExpire");
         }

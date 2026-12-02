@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Characters;
 using global::NoWebGame.Combat.Mechanisms;
 using global::NoWebGame.Combat.Stacks.Definitions;
@@ -46,7 +47,7 @@ namespace NoWebGame.Entities.Enemy
     /// </summary>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Systems.Data", "Assembly-CSharp", "EnemyEntity")]
 [DisallowMultipleComponent]
-    public sealed class EnemyEntity : Entity, IEntity
+    public sealed class EnemyEntity : Entity, ITracedStackReceiver, IEntity
     {
         [Header("Configuration")]
         [SerializeField] private CharacterSpec spec;
@@ -66,6 +67,7 @@ namespace NoWebGame.Entities.Enemy
         private List<VariableDefinition> _characterVariables;
         private Logger _logger;
         private Context _context;
+        internal override Context TraceContext => _context;
         private StatsBridge _statsBridge;
         private Mover _mover;
         private Attacker _attacker;
@@ -142,6 +144,8 @@ namespace NoWebGame.Entities.Enemy
 
         private void OnEnable()
         {
+            GameplayTraceHooks.Entity(this,"observed");
+            GameplayTraceHooks.Entity(this,"enabled");
             if (!_initialized || _subscribedTicker != null) return;
             _attacker?.Resume();
             _subscribedTicker = global::NoWebGame.Systems.Time.Time.Ticker;
@@ -150,6 +154,7 @@ namespace NoWebGame.Entities.Enemy
 
         private void OnDisable()
         {
+            GameplayTraceHooks.Entity(this,"disabled");
             _attacker?.Suspend("OwnerDisabled");
             _actBridge?.ClearMovementInput();
             StopAI();
@@ -159,6 +164,7 @@ namespace NoWebGame.Entities.Enemy
 
         private void OnDestroy()
         {
+            GameplayTraceHooks.Entity(this,"destroyed");
             try { _attacker?.Dispose(); }
             finally
             {
@@ -182,8 +188,8 @@ namespace NoWebGame.Entities.Enemy
             {
                 EnsureTemporaryTriggerableStack();
                 // 요청당 +1 중첩/+1 payload. 큐 방식이므로 다음 정상 Tick에서 처리합니다.
-                ApplyStack(new StackKey(_temporaryTriggerableStack, name, transform), tick,
-                    amount: 1, metadata: new StackMetadata(1));
+                ApplyTracedStack(new StackKey(_temporaryTriggerableStack, name, transform), tick,
+                    1,new StackMetadata(1),new TraceRequestContext(default,"TemporaryTrigger"));
             }
         }
 
@@ -261,6 +267,8 @@ namespace NoWebGame.Entities.Enemy
             logAIDecisions = log;
             temporaryAIEnabled = true;
         }
+        public void ApplyTracedStack(StackKey key,long tick,int amount,StackMetadata metadata,TraceRequestContext trace)
+            => _stackManager.EnqueueStack(new StackDelta(key,amount,metadata,trace:trace));
         public new void ApplyStack(StackKey stackKey, long tick, int amount = 1, StackMetadata metadata = default)
         {
             if (metadata.Metadata is 0)
@@ -290,7 +298,7 @@ namespace NoWebGame.Entities.Enemy
             {
                 if (!stack) continue;
                 Debug.Log($"{name}: Applying stack {stack.name}");
-                ApplyStack(new StackKey(stack), 0);
+                ApplyTracedStack(new StackKey(stack),0,1,default,new TraceRequestContext(default,"Initialization"));
             }
         }
 

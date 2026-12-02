@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Mechanisms;
 using global::NoWebGame.Moves.ObjectEntity;
 using global::NoWebGame.Combat.Casting;
@@ -41,6 +42,7 @@ namespace NoWebGame.Combat.Effects.Runtime
             if (_completion != null || ctx.Mech is not ProjectileMechanism settings) return;
             if (!SpatialExecution.TryPrepare(ctx, out ctx, out _)) { Destroy(gameObject); return; }
             _ctx = ctx; _settings = settings; _completion = new TravelCompletion();
+            GameplayTraceHooks.Effect(ctx,this,"started",null,transform.position,settings.lifeTick);
             rb = rb ? rb : GetComponent<Rigidbody2D>();
             col = col ? col : GetComponent<Collider2D>();
             _speed = settings.speed;
@@ -97,6 +99,8 @@ namespace NoWebGame.Combat.Effects.Runtime
                 if (_observer) { _observer.AfterPhysics = null; _observer.Disabled = null; }
             }, final =>
             {
+                GameplayTraceHooks.Effect(_ctx,this,"ended",final.Cause.ToString(),final.Position,_lifeTick,
+                    publish && !TravelPhysicsObserver.IsShuttingDown,final.Kind.ToString());
                 AttackLog.Write(_ctx.Trace, "TravelEnded", $"source={_ctx.Source} destination={_ctx.Destination} kind={final.Kind} cause={final.Cause} position={final.Position} hit={AttackLog.Identity(final.HitEntity)} publish={publish}");
                 try
                 {

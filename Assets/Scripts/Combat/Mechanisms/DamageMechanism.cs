@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Systems.Data;
 using global::NoWebGame.Combat.Casting;
@@ -27,6 +28,8 @@ namespace NoWebGame.Combat.Mechanisms
             var damageTrace = ctx.Trace.Damage();
             if (!ctx.Target.TryGetComponent(out IVulnerable vul))
             {
+                GameplayTraceHooks.Observe(TraceCategory.Stats,damageTrace,"DamageDecision",r=> { r.reason="NoValidVulnerable";
+                    r.values=new[]{TraceValue.Boolean("allowed",false)}; });
                 AttackLog.Write(damageTrace, "DamageRejected", $"reason=NoValidVulnerable target={ctx.Target}");
                 return;
             }
@@ -34,6 +37,11 @@ namespace NoWebGame.Combat.Mechanisms
             var finalDA = ctx.Damage.Amplitude * (1 + defaultAmplitude / 100.0);
             //Debug.Log($"Now that we have {finalAP} = (1 - {ctx.Damage.APRatio}) * (1 - {param.defaultAPRatio / 100.0})");
             AttackLog.Write(damageTrace, "DamageDelivered", $"target={ctx.Target} receiver={vul.GetType().Name} type={type} attackPower={ctx.Damage.Attack} value={damageValue} ap={finalAP} amplitude={finalDA}");
+            GameplayTraceHooks.Observe(TraceCategory.Stats,damageTrace,"DamageRequested",r=> {
+                r.links.targetId=GameplayTraceHooks.Identity(ctx.Target.Entity ? ctx.Target.Entity.transform : null);
+                r.values=new[]{TraceValue.Text("type",type.ToString()),TraceValue.Integer("attack",ctx.Damage.Attack),TraceValue.Integer("value",damageValue),
+                    TraceValue.Number("ap",finalAP),TraceValue.Number("amplitude",finalDA)};
+            });
             vul.TakeDamage(new DamageData(type, ctx.Damage.Attack, damageValue, finalAP, finalDA, ctx.Caster, damageTrace, Targeting.IsRelative));
             AttackLog.Write(damageTrace, "DamageReceiverReturned", "hpChange=SeeDamageAppliedOrReceiverImplementation");
             //Debug.Log($"I hit {ctx.Target.name} with DamageData({param.type}, {ctx.Damage.Attack}, {param.damageValue}, {ctx.Caster})");

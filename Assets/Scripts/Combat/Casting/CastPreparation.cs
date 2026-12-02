@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Mechanisms;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Combat.Targeting;
@@ -31,6 +32,7 @@ namespace NoWebGame.Combat.Casting
             { reason = "AlreadyPrepared"; return true; }
             if (!TryResolveDeferred(request, out var target, out var mode, out reason)) return false;
             prepared = request.WithPreparedTarget(target, mode);
+            GameplayTraceHooks.Target(prepared.Trace,target,mode.ToString(),prepared.Targeting,prepared.Mask.value,"root");
             AttackLog.Write(prepared.Trace, "TargetPrepared", $"target={target} mode={mode} origin=Deferred commit=NotPerformed");
             return true;
         }

@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Entities.Core;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Combat.Stacks.Runtime;
@@ -42,6 +43,7 @@ namespace NoWebGame.Combat.Interaction
             // 2. 허용 여부 판단
             var allowed = IsDamageAllowed(relation);
             var policy = relation == RelationType.Enemy ? "AllowEnemyDamage" : relation == RelationType.Owner ? "AllowOwnerDamage" : relation == RelationType.Neutral ? "AllowNeutralDamage" : "BuiltInRule";
+            ObserveDamageDecision(dmg.Trace,relation.ToString(),policy,allowed);
             AttackLog.Write(dmg.Trace, "DamagePolicy", $"target={AttackLog.Identity(_entity)} damagePolicyRelation={relation} policy={policy} allowed={allowed}");
             if (!allowed)
             {
@@ -65,9 +67,18 @@ namespace NoWebGame.Combat.Interaction
                 environmental || relation == EntityRelation.Neutral ? "AllowNeutralDamage" :
                 relation == EntityRelation.Enemy ? "AllowEnemyDamage" : "Denied";
             var allowed = policy == "Self" || (policy != "Denied" && _storage.HasNameOf(policy));
+            ObserveDamageDecision(dmg.Trace,relation.ToString(),policy,allowed);
             AttackLog.Write(dmg.Trace, "DamagePolicy", $"target={AttackLog.Identity(_entity)} damagePolicyRelation={relation} owner={owner} environmentalCompatibility={environmental} policy={policy} allowed={allowed}");
             if (allowed) _stats.TakeDamage(dmg);
             else AttackLog.Write(dmg.Trace, "DamageRejected", "reason=DamagePolicyDenied");
+        }
+        private void ObserveDamageDecision(AttackTrace trace,string relation,string policy,bool allowed)
+        {
+            GameplayTraceHooks.Observe(TraceCategory.Stats,trace,"DamageDecision",r=> {
+                r.links.targetId=GameplayTraceHooks.Identity(_entity ? _entity.transform : null);
+                r.reason=allowed?"Allowed":"DamagePolicyDenied";
+                r.values=new[]{TraceValue.Text("relation",relation),TraceValue.Text("policy",policy),TraceValue.Boolean("allowed",allowed)};
+            });
         }
         private bool IsDamageAllowed(RelationType relation)
         {

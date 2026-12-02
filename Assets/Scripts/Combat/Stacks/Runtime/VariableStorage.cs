@@ -1,3 +1,5 @@
+using System;
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Stacks.Definitions;
 using global::NoWebGame.Moves;
 using System.Collections.Generic;
@@ -16,7 +18,12 @@ namespace NoWebGame.Combat.Stacks.Runtime
         private readonly Dictionary<ushort, StackKey> _exclusiveWinners = new();
         private readonly Dictionary<StackKey, VariableState> _public = new();
 
-        public void AddStorage(StackKey key, VariableState state)
+        public void AddStorage(StackKey key,VariableState state)
+        {
+            AddStorageUnobserved(key,state);
+            ObserveTrace((r,k)=>{},"ordinary",key);
+        }
+        internal void AddStorageUnobserved(StackKey key, VariableState state)
         {
             if (key.def is not VariableDefinition) return;
             //Debug.Log($"{key.def.displayName} 이(가) {state.Amount} 추가되었습니다.");
@@ -25,7 +32,12 @@ namespace NoWebGame.Combat.Stacks.Runtime
             RebuildPublic();
         }
 
-        public void RemoveStorage(StackKey key, int amount = 0)
+        public void RemoveStorage(StackKey key,int amount=0)
+        {
+            RemoveStorageUnobserved(key,amount);
+            ObserveTrace((r,k)=>{},"ordinary",key);
+        }
+        internal void RemoveStorageUnobserved(StackKey key, int amount = 0)
         {
             if (key.def is not VariableDefinition) return;
             //Debug.Log($"{key.def.displayName} 이(가) 삭제되었습니다.");
@@ -168,6 +180,36 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 else
                     _exclusiveWinners.Remove(gid); // 빈 그룹이면 제거
             }
+        }
+        internal void ObserveTrace(Action<TraceRecord,StackKey> link,string phase,StackKey? changedKey=null)
+        {
+            if(TraceRecorder.Current?.CanObserve(TraceCategory.VariableSwitch)!=true)return;
+            try
+            {
+                foreach(var entry in _raw)
+                {
+                    var key=entry.Key;var raw=entry.Value;var visible=_public.TryGetValue(key,out var exposed);
+                    GameplayTraceHooks.Observe(TraceCategory.VariableSwitch,default,"VariableVisibilityChanged",r=> {
+                        link(r,key);r.phase=phase;r.reason="StorageProjection";r.links.definitionId=GameplayTraceHooks.Identity(key.def);
+                        r.values=new[]{TraceValue.Text("storageId",GameplayTraceHooks.Identity(this)),TraceValue.Text("applierName",key.applierName),
+                            TraceValue.Integer("rawAfter",raw.Amount),TraceValue.Integer("publicAfter",exposed.Amount),TraceValue.Boolean("publicPresentAfter",visible),
+                            TraceValue.Text("appliedTick",raw.LastTick.ToString(System.Globalization.CultureInfo.InvariantCulture))};
+                    });
+                }
+                var groups=new HashSet<ushort>(_exclusiveWinners.Keys);
+                if(changedKey?.def is VariableDefinition definition)
+                    foreach(var group in definition.exclusiveGroup??Array.Empty<ExclusiveGroup>())groups.Add(group.groupId);
+                foreach(var group in groups)
+                {
+                    var present=_exclusiveWinners.TryGetValue(group,out var winner);
+                    GameplayTraceHooks.Observe(TraceCategory.VariableSwitch,default,"VariableVisibilityChanged",r=> {
+                        if(present)link(r,winner);r.phase=phase;r.reason="ExclusiveWinner";r.links.definitionId=GameplayTraceHooks.Identity(winner.def);
+                        r.values=new[]{TraceValue.Integer("group",group),TraceValue.Text("winnerBefore",null),TraceValue.Text("winnerAfter",present?winner.applierName:null),TraceValue.Boolean("winnerPresentAfter",present),
+                            TraceValue.Text("selectionRule","EarlierLastTickThenHigherPriority;PublicUnionOfWinners")};
+                    });
+                }
+            }
+            catch{TraceRecorder.Current?.ObservationFailed();}
         }
         private void RebuildPublic()
         {

@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Entities.Core;
 using global::NoWebGame.Moves;
 
@@ -41,6 +42,11 @@ namespace NoWebGame.Combat.Targeting
             var policy = From(ctx.Mech);
             if (!policy.IsRelative) return true;
             var allowed = ctx.Target.Kind == TargetKind.Entity && policy.Allows(ctx.Caster, ctx.Target.Entity);
+            GameplayTraceHooks.Observe(TraceCategory.Mechanism,ctx.Trace,"EffectHit",r=> {
+                r.phase="targetPolicy";r.reason=allowed?"Allowed":"TargetRelationOrValidity";
+                r.links.targetId=GameplayTraceHooks.Identity(ctx.Target.Entity ? ctx.Target.Entity.transform : null);
+                r.values=new[]{TraceValue.Boolean("allowed",allowed),TraceValue.Integer("policyVersion",policy.Version),TraceValue.Text("relations",policy.Relations.ToString())};
+            });
             if (!allowed) AttackLog.Write(ctx.Trace, "EffectRejected", $"reason=TargetRelationOrValidity target={ctx.Target} relations={policy.Relations} version={policy.Version}");
             return allowed;
         }

@@ -135,3 +135,65 @@
 - 최종 상태는 `자동 검증 완료 / 사용자 플레이 결과 대기`, `차단 결함 있음`, `테스트 완료·릴리스 승인 대기` 중 하나로 기록합니다. 사용자 결과 검토와 별도 승인 전에는 Version Bump·원격 push·릴리스 배포를 하지 않습니다.
 
 결과 제출 시 실패/차단 항목을 먼저 적고, 시험한 씬·Spec·반복 횟수 및 첨부 로그를 함께 알려주십시오. 기존 Stack 테스트의 과거 성공은 이번 최종 통합 시험을 수행한 것으로 대체하지 않습니다.
+
+
+## Gameplay Trace를 이용한 과정·결과 판정 (G5)
+
+1. 원본 Unity import·컴파일 후 GameplayTraceSettings에서 Trace Enabled, Categories=Everything, actorFilter 비움으로 새 Play를 시작합니다. 기존 AttackTraceSettings의 Console 설정과 독립입니다. Source Label은 시험 환경을 설명하는 값으로 지정합니다.
+2. Snapshot Targets에 Player·DummyAlly·CasterEnemy1·CasterEnemy2·DummyEnemy를 직접 지정합니다. 씬의 다른 객체를 자동 추가하지 않습니다. T01~T13의 해당 testId와 반복별 runId를 지정합니다.
+3. 시험 직전 컴포넌트 메뉴 `Trace/Start scenario`, 중간 관측에 `Trace/Record observation marker`, 시험 완료 뒤 `Trace/End scenario`를 사용합니다. 각 marker의 snapshotId로 entity/castSlot/stack/stackSummary/complete 행을 묶습니다.
+4. 요청과 실제 반영을 과정 기록으로, snapshot의 실제 값 및 화면·조작 결과를 결과 기록으로 대조합니다. 결과가 정상이어도 중복 제한 적용 후 우연히 상쇄되는 등의 과정 오류는 불일치입니다. 로그만으로 실제 입력감·화면 표시를 판정하지 않습니다.
+5. 기록이 종료됐는지 확인한 후 JSONL과 [점검표](V02PlaytestChecklist.md)를 전달합니다. snapshot의 complete는 capture 순회의 끝이며 파일 손실이나 상태 정리를 보증하지 않습니다. health, 누락 필드와 생략 표시까지 확인해야 합니다.
+
+### 항목별 최소 근거
+
+| 항목 | 과정 | 결과 |
+|---|---|---|
+| T01 | InputObserved → Cast 요청/거절 → Commit → 실행 | Mana/CD/Pending snapshot, 실제 실행 횟수 |
+| T02 | TargetPrepared → SpatialPrepared의 Origin/Destination | 실제 효과 위치, 10회 요청별 혼입 없음 |
+| T03 | CC/비활성 원인 → CommitTransition 취소, 환급 없음 | Pending 해제, 충분한 Tick 이후 미실행·새 요청 가능 |
+| T04 | 총량·상한과 Buff 기여 생성/갱신/해제 | 20주기 후 Stats/AP 원복 |
+| T05 | 일반/소유 DR → DamageCalculated 곱셈·하한·정수화 | DamageApplied와 HP/Shield snapshot |
+| T06 | 동일 Key refresh와 다른 Key acquire/release | 마지막 제한 종료 후 counter·이동·공격 복구 |
+| T07 | 누적 → 준비 → 전체 소비 → 직접 실행 → 새 stateId | 실제 발동·피해 횟수, 루트 비용 독립 |
+| T08 | 준비 실패/상태 유지 → 새 요청 재시도 또는 만료 | 실패 중 피해 없음, 성공 1회, 최종 수량/payload |
+| T09 | raw/public 선택 → 고정 분기 → receipt 소비/보상/noop | 실제 수량·주기 회복·후속 Chain 실행 |
+| T10 | AIChoice → 대상/관계 정책 → DamageDecision | 실제 피해 대상과 HP |
+| T11 | 부모 Effect → Chain/Stack request 원인 연결 | 후속 실행/종료 횟수·수량 |
+| T12 | 각 반복 marker의 request/state/receipt 관계 | 전후 Stats·CC·Pending·소유 기여·큐·예약 및 의도된 잔류 목록 |
+| T13 | 비활성/파괴·Play 세션 경계 | 재시작 snapshot·다른 Entity 기여 보존·새 세션 분리 |
+
+### 판정과 완료 기준
+
+과정과 결과가 모두 부합 / 과정만 부합 / 결과만 부합 / 둘 다 불일치의 네 조합으로 구분합니다. 어느 축이든 근거가 없거나 손실되면 그 축은 판정 불가입니다. `incomplete=false`만으로 필요한 모든 gameplay 기록이 있다고 판단하지 않습니다.
+
+기존 릴리스 완료 기준에 더해, 필수 항목의 과정·결과 양쪽을 판정할 근거가 있어야 합니다. 불일치·판정 불가 항목은 원인 확인 또는 재시험 후 해소하며, 자동 검사의 보완 범위는 별도로 표시합니다. G5의 통제 부하 검사와 사용자 최종 전투 플레이는 별개입니다. 릴리스 및 Version Bump는 여전히 결과 검토와 별도 승인이 필요합니다.
+
+
+### 결과가 정상이어도 확인해야 할 Trace 과정
+
+아래 표는 각 시험에서 **관찰할 수 있어야 하는 기록의 연결과 상태 전이**입니다. 마지막 수치나 성공 로그만으로 과정 PASS를 주지 않습니다. 예를 들어 같은 CC Key를 두 번 적용했을 때 `acquire → acquire → release → release`로 최종 카운터가 0이 되었더라도 과정은 불일치입니다. 기대 과정은 해당 Key의 한 활성 수명에서 `acquire → refresh → release`이며, 서로 다른 Key의 독립 acquire/release는 정상입니다.
+
+먼저 시험의 시작·종료 marker로 구간을 정하고, 같은 세션 안에서 rootId/commandId/effectId, Stack requestId/stateId, contributionId, receiptId를 연결합니다. 아래의 화살표는 인과관계와 의미상 경계를 뜻하며 로그 행이 바로 이웃해야 한다는 뜻은 아닙니다. 서로 다른 요청의 기록은 섞여 나올 수 있고, 확정 후 배출하는 기록도 있으므로 seq만으로 게임 내부의 모든 실행 순서를 단정하지 않습니다.
+
+| 시험 | Trace에서 확인할 과정 | 최종 결과가 맞아도 과정 불일치인 사례 |
+|---|---|---|
+| T01 입력·비용 | `InputObserved → CastRequestQueued → CastAdmission → CastCommitted → ExecutionStarted`를 해당 root/command로 연결합니다. 수락된 루트의 실제 Mana/CD 확정은 한 번이어야 하며, 거부 요청은 거부 사유와 함께 확정·실행으로 이어지지 않아야 합니다. | 두 번 지출한 뒤 재생 등으로 Mana가 기대값이 됨. 중복 실행했으나 한 실행이 빗나가 피해 횟수만 정상처럼 보임. |
+| T02 공간·대상 | `TargetPrepared`의 최종 준비 대상과 같은 command의 실행 직전 `SpatialPrepared`를 대조합니다. Target은 준비 계약을, Origin/Destination은 실행 시점의 각 설정을 따라야 합니다. | 잘못 재선택한 대상이 우연히 같은 위치에 있음. 이전 요청의 좌표가 섞였지만 캐릭터가 움직이지 않아 정상처럼 보임. |
+| T03 취소 | 확정된 command의 `CommitTransition`에서 취소 원인·Pending 해제·무환급을 확인하고, **취소된 그 command**의 새 실행이 뒤따르지 않는지 확인합니다. 이미 생성된 Effect와 그 후속은 별도 수명으로 구분합니다. | 취소 후 실행됐으나 대상 부재/피해 거부로 HP가 그대로임. 잘못 환급된 비용이 다른 지출에 가려짐. |
+| T04 Buff | `StackRequested → StackChanged → BuffContributionChanged`에서 요청량·실제 총량·기여분을 대조하고, 종료의 `BuffReleased`까지 같은 수명과 기여를 연결합니다. 최대 중첩 갱신 시 기여는 더 커지면 안 됩니다. AP/DR은 `PercentageContributionChanged`의 owned/ordinary도 구분합니다. | 상한 재적용으로 효과가 증가했지만 해제 때 과다 차감하여 최종값만 원복됨. 다른 Stack의 기여를 제거했으나 다른 Buff가 이를 상쇄함. |
+| T05 피해·DR | 같은 damageId의 `DamageRequested → DamageCalculated → DamageApplied`를 연결하고, 수신 정책을 거치는 경우 `DamageDecision`도 확인합니다. 실제 곱셈 결과·0.15 하한·정수화 및 HP/Shield 반영을 각각 대조합니다. | DR 계산이 잘못됐지만 방어·Shield·정수 반올림 때문에 HP 감소량이 우연히 같음. Fixed 경로에서 적용하지 않은 DR 값을 정상 계산으로 간주함. |
+| T06 CC | 같은 stateId/contributionId의 `CCContributionChanged`가 한 활성 수명에서 acquire 한 번, 양수 갱신은 refresh, 종료는 release 한 번인지 확인합니다. 전체/소유 제한 카운터와 다른 Key의 남은 기여도 함께 봅니다. | 중복 acquire와 중복 release가 상쇄됨. 한 Key가 다른 Key의 제한까지 해제했지만 다른 행동 제한 때문에 움직이지 못해 오류가 감춰짐. |
+| T07 Trigger 성공 | 누적 요청의 수량/payload → `TriggerAttempt → TriggerPrepared → TriggerConsumed → TriggerExecutionLinked`를 연결합니다. 소비한 state와 새 직접 실행 root/effect를 대응시키고 실행 결과를 확인합니다. 다음 누적은 새 stateId여야 합니다. | 한 번의 요청으로 두 번 발동했지만 Buff 상한이나 피해 거부로 결과가 한 번처럼 보임. 이전 payload가 재사용됐지만 동일한 값이라 피해량만으로 구별되지 않음. |
+| T08 Trigger 실패 | rejected인 `TriggerPrepared` 뒤에는 해당 시도의 소비·실행 연결이 없어야 하고 상태/payload가 유지되어야 합니다. 새 요청과 다른 attemptId에서 재시도하며, 만료한 수명은 `StackEnded`로 구분합니다. | 준비 실패 때 소비한 뒤 다른 요청으로 수량을 복구함. 새 요청 없이 자동 재시도했으나 우연히 수동 재시도 시점과 겹침. |
+| T09 Variable/Switch | `VariableVisibilityChanged → VariableSelected → SwitchSelected`의 선택 Key·캡처 수량을 확인합니다. 같은 receiptId의 `ConsumptionChanged` 확정/보상/noop와 고정 분기 실행을 연결하며, 주기 회복은 `VariablePeriodicCompleted`로 구분합니다. | 이중 소비 뒤 충전되어 최종 수량만 맞음. 잘못 선택한 분기가 동일한 후속 효과를 냄. 옛 증표가 새로 쌓인 수량을 소비함. |
+| T10 AI/관계 | `AIChoice`의 선택 대상 → 해당 Cast의 준비 대상 → 실행·피해 대상 identity를 대조합니다. 관계/수신 정책의 허용·거부도 확인합니다. 이름이 같다는 이유로 같은 Entity라고 판단하지 않습니다. | 다른 Entity를 타격했지만 양쪽 HP가 같아 화면상 구분되지 않음. 무효 대상을 재탐색했지만 피해 수신 단계에서 거부되어 무피해 결과만 맞음. |
+| T11 후속 연동 | Effect의 명중/종료 원인과 `ChainRequested`의 부모 command·원인 effect, 후속 `StackRequested`를 연결합니다. onHit/onExpire별 의도된 후속 수를 각각 셉니다. | 후속이 중복됐으나 Stack 상한에 가려짐. 다른 요청의 적용자·대상이 섞였지만 같은 정의와 수량이라 결과가 동일함. |
+| T12 반복·복합 | 각 run별 요청·수명·기여·증표의 생성/갱신/종료를 확인한 뒤 전후 snapshot을 대조합니다. 유한 상태와 의도된 영구/periodic 상태를 구분하고, 주기별 기여·Pending·큐·예약이 설명 가능해야 합니다. | 주기 중 누수가 다음 초기화로 제거되어 마지막 snapshot만 정상임. 서로 다른 Entity의 잘못된 증가·감소가 합계에서 상쇄됨. |
+| T13 수명·재시작 | `EntityLifecycle`, 해당 command 취소 및 관측 가능한 소유자 정리 기록을 같은 Entity identity로 연결합니다. 비활성의 기존 유지 정책과 파괴 정리를 구분하고, 새 Play는 새 sessionId로 확인합니다. | 재생성 후 Reset으로 최종값은 정상이나 파괴된 소유자의 실행이 잠시 발생함. 같은 이름의 새 Entity에 옛 수명을 잘못 연결함. |
+
+**레코드 개수와 실행 횟수를 혼동하지 않습니다.** 같은 damageId의 전달/수신 `DamageRequested`는 서로 다른 경계이며 중복 피해가 아닙니다. `SwitchSelected`의 admitted/executing도 선택과 실행 관측을 구분합니다. 하나의 루트에서 의도된 Chain이 여러 개라면 자식 실행 수가 여러 개인 것이 정상입니다. `ExecutionFinished.phase=returned`만으로 명중·피해 반영·효과 종료를 판단하지 않습니다.
+
+“소비나 실행 기록이 없다”는 근거는 필요한 category가 처음부터 켜져 있고, actor 필터·기록 중단·손실이 없으며, 해당 경로가 실제 관측되는 구간에서만 사용합니다. `originKnown=false`, 미지원 수신자, unknown 필드, snapshot 생략 또는 누락된 이전 승자 기록 때문에 연결할 수 없다면 과정은 **판정 불가**입니다. footer만으로 Play 종료 뒤 teardown까지 관측했다고 판단하지 않습니다.
+
+이 대조에서 모순이 확인되면 최종 수치가 기대값이어도 점검표에 **과정 불일치 / 결과 부합**으로 기록하고, 관련 ID와 seq 구간을 남깁니다. 결과 부합을 근거로 과정 불일치를 PASS로 덮어쓰지 않습니다.

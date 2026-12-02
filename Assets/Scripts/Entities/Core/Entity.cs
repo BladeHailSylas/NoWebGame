@@ -15,6 +15,8 @@ namespace NoWebGame.Entities.Core
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Systems.Data", "Assembly-CSharp", "Entity")]
     public abstract class Entity : MonoBehaviour, IEntity
     {
+        // 진단 snapshot만 사용합니다. 미지원 Entity는 null을 반환하며 게임 제어 API가 아닙니다.
+        internal virtual NoWebGame.Combat.Runtime.Context TraceContext => null;
         public bool targetable = true;
         [CanBeNull] public Transform Owner;
         [SerializeField, Tooltip("관계 판정의 정보 출처입니다. 기존 Entity는 LegacyLayer를 사용합니다.")]

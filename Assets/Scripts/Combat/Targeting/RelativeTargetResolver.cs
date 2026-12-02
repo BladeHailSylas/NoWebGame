@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Entities.Core;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Combat.Targeting;
@@ -52,6 +53,7 @@ public partial class TargetResolver
                 if (distance < nearest || (distance == nearest && (!best || entity.GetInstanceID() < best.GetInstanceID())))
                 { best = entity; nearest = distance; }
             }
+            GameplayTraceHooks.TargetQuery(request,best?"selected":"rejected",best?"Allowed":"NoEligibleEntity",best,colliders.Length,point);
             AttackLog.Write(request.Trace, best ? "TargetResolved" : "TargetRejected",
                 $"reason={(best ? "Allowed" : "NoEligibleEntity")} target={AttackLog.Identity(best)} colliders={colliders.Length} relations={request.Targeting.Relations}");
             return best ? new TargetResolveResult(SkillTarget.ForEntity(best), new FixedVector2(best.transform.position), true) :

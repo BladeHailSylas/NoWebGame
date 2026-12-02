@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Mechanisms;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Moves.ObjectEntity;
@@ -29,7 +30,7 @@ namespace NoWebGame.Combat.Spatial
             var values = new BasePositionInputs(input.Caster ? (Vector2?)input.Caster.position : null,
                 input.Target.TryGetPosition(out var position) ? position : (Vector2?)null, origin, input.Exit?.Position);
             if (settings.mode == DestinationMode.Disabled)
-            { prepared = input.WithSpatial(origin, null); return true; }
+            { prepared = input.WithSpatial(origin, null); GameplayTraceHooks.Spatial(input,settings,values,null,failure); return true; }
             if (settings.mode != DestinationMode.BasePosition) failure = SpatialFailure.UnsupportedDestinationMode;
             else if (!Supports(input.Mech)) failure = SpatialFailure.UnsupportedDestinationMechanism;
             else if (!input.Caster) failure = SpatialFailure.MissingCasterPosition;
@@ -49,10 +50,12 @@ namespace NoWebGame.Combat.Spatial
                 else
                 {
                     prepared = input.WithSpatial(origin, destination);
+                    GameplayTraceHooks.Spatial(input,settings,values,destination,failure);
                     AttackLog.Write(input.Trace, "DestinationResolved", $"source={input.Source} mechanism={input.Mech.GetType().Name} target={input.Target} settings={settings.position} {values} destination={destination}");
                     return true;
                 }
             }
+            GameplayTraceHooks.Spatial(input,settings,values,null,failure);
             AttackLog.Write(input.Trace, "ExecutionAborted", $"reason={failure} source={input.Source} mechanism={input.Mech?.GetType().Name} mode={input.Mode} target={input.Target} destinationMode={settings.mode} settings={settings.position} {values} exitCause={input.Exit?.Cause}");
             return false;
         }

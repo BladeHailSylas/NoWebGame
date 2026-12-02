@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Systems.Data;
 using global::NoWebGame.Combat.Runtime;
@@ -23,6 +24,7 @@ namespace NoWebGame.Combat.Stats
         {
             _context = context;
             Stats = new StatsContainer(baseStats);
+            Stats.TraceOwner = context.Owner ? context.Owner.transform : null;
             Stats.Died += () => _context.Attacker?.CancelPending("CasterDead");
         }
 
@@ -43,6 +45,11 @@ namespace NoWebGame.Combat.Stats
         }
         public void TakeDamage(DamageData data)
         {
+            GameplayTraceHooks.Observe(TraceCategory.Stats,data.Trace,"DamageRequested",r=> {
+                r.phase="statsReceived";r.links.targetId=GameplayTraceHooks.Identity(_context.Owner ? _context.Owner.transform : null);
+                r.values=new[]{TraceValue.Text("statsId",GameplayTraceHooks.Identity(Stats)),TraceValue.Text("type",data.Type.ToString()),
+                    TraceValue.Integer("attack",data.Attack),TraceValue.Integer("value",data.Value),TraceValue.Number("ap",data.APRatio),TraceValue.Number("amplitude",data.Amplitude)};
+            });
             AttackLog.Write(data.Trace, "StatsReceived", $"health={Stats.Health} shield={Stats.Shield} specialShield={Stats.SpecialShield}");
             _context.SpriteManager?.Flash();
             Stats.ReduceStat(ReduceType.Health, data);

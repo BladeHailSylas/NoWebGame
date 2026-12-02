@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Systems.Data;
 using global::NoWebGame.Combat.Casting;
@@ -17,34 +18,40 @@ namespace NoWebGame.Combat.Stacks.Runtime
     internal static class StackTriggerExecutor
     {
         internal static bool TryPrepare(INewMechanism mechanism, TargetMode mode, Transform caster,
-            int payload, string source, out CastContext prepared)
+            int payload, string source, out CastContext prepared,out string reason)
         {
-            prepared = default;
+            prepared = default;reason=null;
             try
             {
                 if (mechanism == null)
-                { Debug.LogWarning("StackTrigger preparation rejected: MissingMechanism"); return false; }
+                { reason="MissingMechanism"; Debug.LogWarning("StackTrigger preparation rejected: MissingMechanism"); return false; }
                 Vector2? origin = caster ? (Vector2)caster.position : null;
                 var input = new CastContext(mechanism, caster, null, new DamageData(DamageType.Normal, payload),
                     default, mode, originCastPosition: origin,
                     trace: AttackTrace.Root(caster).Command().Effect(), source: source);
                 if (SpatialExecution.TryPrepare(input, out prepared, out var failure)) return true;
+                reason=failure.ToString();
                 Debug.LogWarning($"StackTrigger preparation rejected: {failure}");
                 return false;
             }
             catch (Exception error)
             {
                 // 준비 예외는 미소비입니다. Manager에 예외를 던져 후속 큐 처리를 막지 않습니다.
+                reason=error.GetType().Name;
                 Debug.LogException(error);
                 return false;
             }
         }
 
-        internal static void ExecutePrepared(CastContext prepared)
+        internal static void ExecutePrepared(CastContext prepared,long attempt,object state)
         {
             // 호출 전에 소비가 확정되어야 합니다. 실패해도 복구하거나 자동 재실행하지 않습니다.
-            try { prepared.Mech.Execute(prepared); }
-            catch (Exception error) { Debug.LogException(error); }
+            try { prepared.Mech.Execute(prepared);Observe("returned",null); }
+            catch (Exception error) { Observe("exception",error.GetType().Name);Debug.LogException(error); }
+            void Observe(string phase,string reason) => GameplayTraceHooks.Observe(TraceCategory.Trigger,prepared.Trace,"TriggerExecutionFinished",r=> {
+                r.phase=phase;r.reason=reason;r.links.stateId=GameplayTraceHooks.Identity(state);
+                r.values=new[]{TraceValue.Text("attemptId",GameplayTraceHooks.Id(attempt)),TraceValue.Boolean("restored",false),TraceValue.Boolean("automaticRetry",false)};
+            });
         }
     }
 }

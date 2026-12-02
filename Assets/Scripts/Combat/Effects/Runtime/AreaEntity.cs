@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Mechanisms;
 using global::NoWebGame.Combat.Presentation;
 using global::NoWebGame.Combat.Targeting.Anchors;
@@ -36,6 +37,7 @@ namespace NoWebGame.Combat.Effects.Runtime
         private CastContext _ctx;
         private Ticker _ticker;
         private bool _expired;
+        private bool _traceStarted, _traceEnded;
 
         private void OnEnable()
         {
@@ -53,6 +55,8 @@ namespace NoWebGame.Combat.Effects.Runtime
             if(ctx.Mech is not AreaMechanism area) return;
             if (!SpatialExecution.TryPrepare(ctx, out ctx, out _)) { Destroy(gameObject); return; }
             _ctx = ctx;
+            _traceStarted=true; _traceEnded=false;
+            GameplayTraceHooks.Effect(ctx,this,"started",null,transform.position,area.lifeTick);
             AttackLog.Write(ctx.Trace, "AreaStarted", $"shape={areaShape?.GetType().Name} position={transform.position} queryLayers={(area.Targeting.IsRelative ? TargetPolicy.CandidateLayers : ctx.Mech.Mask.value)} relations={area.Targeting.Relations} lifeTicks={area.lifeTick}");
             _onInterval = area.onEnter;
             _onExpire = area.onExpire;
@@ -180,6 +184,7 @@ namespace NoWebGame.Combat.Effects.Runtime
         {
             if (_expired) return;
             _expired = true;
+            ObserveEnd("TimeExpired",true);
             AttackLog.Write(_ctx.Trace, "AreaEnded", $"lifeTicks={_lifeTick}");
             if (_ticker != null) _ticker.OnTick -= TickHandler;
             if (_onExpire.Count == 0)
@@ -195,6 +200,13 @@ namespace NoWebGame.Combat.Effects.Runtime
             Destroy(gameObject);
         }
 
+        private void ObserveEnd(string reason,bool publish)
+        {
+            if (!_traceStarted || _traceEnded) return;
+            _traceEnded=true;
+            GameplayTraceHooks.Effect(_ctx,this,"ended",reason,transform.position,_lifeTick,publish,"AreaEnded");
+        }
+        private void OnDestroy() => ObserveEnd("Destroyed",false);
         private void Effect()
         {
             if(_ctx.Mech is not AreaMechanism mech) return;

@@ -10,16 +10,17 @@ namespace NoWebGame.Diagnostics.Runtime
     /// <summary>진단 전용 값입니다. 명령의 동등성/게임 규칙에 사용하지 않습니다.</summary>
     public readonly struct AttackTrace
     {
-        public readonly long AttackId, CommandId, ParentCommandId, EffectId, DamageId;
+        public readonly long AttackId, CommandId, ParentCommandId, EffectId, DamageId, CausedByEffectId;
+        public readonly string ActorLifeId, TraceSessionId;
         public readonly int CasterId;
         public readonly string Caster;
-        private AttackTrace(long attack, long command, long parent, long effect, long damage, int casterId, string caster)
-        { AttackId = attack; CommandId = command; ParentCommandId = parent; EffectId = effect; DamageId = damage; CasterId = casterId; Caster = caster; }
+        private AttackTrace(long attack, long command, long parent, long effect, long damage, int casterId, string caster, long causedByEffectId = 0, string actorLifeId = null, string traceSessionId = null)
+        { AttackId = attack; CommandId = command; ParentCommandId = parent; EffectId = effect; DamageId = damage; CasterId = casterId; Caster = caster; CausedByEffectId = causedByEffectId; ActorLifeId = actorLifeId; TraceSessionId = traceSessionId; }
         public static AttackTrace Root(Transform caster) => new(AttackLog.NextId(), 0, 0, 0, 0,
-            caster ? caster.GetInstanceID() : 0, AttackLog.Identity(caster));
-        public AttackTrace Command() => new(AttackId, AttackLog.NextId(), CommandId, 0, 0, CasterId, Caster);
-        public AttackTrace Effect() => new(AttackId, CommandId, ParentCommandId, AttackLog.NextId(), 0, CasterId, Caster);
-        public AttackTrace Damage() => new(AttackId, CommandId, ParentCommandId, EffectId, AttackLog.NextId(), CasterId, Caster);
+            caster ? caster.GetInstanceID() : 0, AttackLog.Identity(caster), actorLifeId: GameplayTrace.GameplayTraceHooks.Identity(caster), traceSessionId: GameplayTrace.TraceRecorder.Current?.SessionId);
+        public AttackTrace Command() => new(AttackId, AttackLog.NextId(), CommandId, 0, 0, CasterId, Caster, EffectId != 0 ? EffectId : CausedByEffectId, ActorLifeId, TraceSessionId);
+        public AttackTrace Effect() => new(AttackId, CommandId, ParentCommandId, AttackLog.NextId(), 0, CasterId, Caster, CausedByEffectId, ActorLifeId, TraceSessionId);
+        public AttackTrace Damage() => new(AttackId, CommandId, ParentCommandId, EffectId, AttackLog.NextId(), CasterId, Caster, CausedByEffectId, ActorLifeId, TraceSessionId);
     }
 
     /// <summary>전역 '현재 공격' 없이 각 요청이 추적 값을 전달합니다. 일반 거절은 Warning이 아닙니다.</summary>
@@ -41,6 +42,11 @@ namespace NoWebGame.Diagnostics.Runtime
         public static void Hit(CastContext ctx, Collider2D collider, string result)
         {
             var entity = collider ? collider.GetComponentInParent<global::NoWebGame.Entities.Core.Entity>(true) : null;
+            GameplayTrace.GameplayTraceHooks.Observe(GameplayTrace.TraceCategory.Mechanism, ctx.Trace, "EffectHit", r => {
+                r.links.targetId = GameplayTrace.GameplayTraceHooks.Identity(entity ? entity.transform : null);
+                r.values = new[]{ GameplayTrace.TraceValue.Text("result", result), GameplayTrace.TraceValue.Text("colliderId", GameplayTrace.GameplayTraceHooks.Identity(collider)),
+                    GameplayTrace.TraceValue.Boolean("damageIdKnown", false) };
+            });
             Write(ctx.Trace, "Hit", $"result={result} collider={Identity(collider)} colliderLayer={(collider ? collider.gameObject.layer : -1)} entity={Identity(entity)} entityLayer={(entity ? entity.gameObject.layer : -1)}");
         }
     }

@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Stacks.Definitions;
 using global::NoWebGame.Moves;
 using global::NoWebGame.Combat.Actions;
@@ -26,7 +27,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
     /// - StackStatus는 (Amount, DelayId)만 가짐
     ///   -> 따라서 Expirable+Periodic을 동시에 갖는 Variable은 이 버전에서 지원하지 않음.
     /// </summary>
-    public class StackManager : IDisposable
+    public partial class StackManager : IDisposable
     {
         private readonly Context _context;
         public VariableStorage Storage;
@@ -54,21 +55,22 @@ namespace NoWebGame.Combat.Stacks.Runtime
 
         public void EnqueueStack(StackKey stackKey, int amount)
         {
-            if (_disposed) return;
-            _collecting.Add(new StackDelta(stackKey, amount));
+            EnqueueStack(new StackDelta(stackKey, amount));
         }
 
         //Overloading EnqueueStack explicitly to prevent confusion.
         public void EnqueueStack(StackKey stackKey, int amount, StackMetadata metadata)
         {
-            if (_disposed) return;
-            _collecting.Add(new StackDelta(stackKey, amount, metadata));
+            EnqueueStack(new StackDelta(stackKey, amount, metadata));
         }
 
         public void EnqueueStack(StackDelta delta)
         {
-            if (_disposed) return;
-            _collecting.Add(delta);
+            var trace=delta.Trace.Ensure("ExternalQueue");
+            ObserveRequest(delta.Key,trace,delta.Amount,delta.Metadata,delta.DurationOverride,"queued");
+            if (_disposed) { ObserveRequest(delta.Key,trace,delta.Amount,delta.Metadata,delta.DurationOverride,"rejected","OwnerDisposed"); return; }
+            _collecting.Add(new StackDelta(delta.Key,delta.Amount,delta.Metadata,delta.DurationOverride,trace));
+            if(_processing) ObserveRequest(delta.Key,trace,delta.Amount,delta.Metadata,delta.DurationOverride,"deferred","Reentrant");
         }
 
         /// <summary>
@@ -124,7 +126,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 {
                     try
                     {
-                        if (IsCurrentReservation(entry)) RemoveStackCompletely(entry.Key);
+                        if (IsCurrentReservation(entry)) RemoveStackCompletely(entry.Key,"Expired",tick:tick);
                     }
                     catch (Exception error) { Debug.LogException(error); }
                 }
@@ -150,21 +152,23 @@ namespace NoWebGame.Combat.Stacks.Runtime
         /// - Variable(Periodic): Apply 트리거( after가 max 미만 )일 때 Periodic Delay(def.periodTick) 시작
         /// - Variable(NonPeriodic): 기본은 Expiration(def.duration)일 수도 있고 영구(duration==65535)일 수도 있음
         /// </summary>
-        public void ApplyStack(StackKey stackKey, int amount, long tick, ushort durationOverride = 0, StackMetadata metadata = default)
+        public void ApplyStack(StackKey stackKey, int amount, long tick, ushort durationOverride = 0, StackMetadata metadata = default, TraceRequestContext trace = default)
         {
-            if (_disposed) return;
+            trace=trace.Ensure("DirectApply");
+            if (_disposed) { ObserveRequest(stackKey,trace,amount,metadata,durationOverride,"rejected","OwnerDisposed"); return; }
             if (_processing)
             {
                 // 재진입 요청은 다음 정상 Tick에서 처리합니다. 기간 override도 보존합니다.
-                EnqueueStack(new StackDelta(stackKey, amount, metadata, durationOverride));
+                EnqueueStack(new StackDelta(stackKey, amount, metadata, durationOverride,trace));
                 return;
             }
             _processing = true;
-            try { ApplyStackCore(stackKey, amount, tick, durationOverride, metadata); }
+            ObserveRequest(stackKey,trace,amount,metadata,durationOverride,"direct");
+            try { ApplyObserved(stackKey, amount, tick, durationOverride, metadata,trace); }
             finally { _processing = false; }
         }
 
-        private void ApplyStackCore(StackKey stackKey, int amount, long tick, ushort durationOverride, StackMetadata metadata)
+        private void ApplyStackCore(StackKey stackKey, int amount, long tick, ushort durationOverride, StackMetadata metadata, TraceRequestContext trace)
         {
             var def = stackKey.def;
             if (!def || stackKey.applierName == null) throw new ArgumentException("Stack definition and applier name are required", nameof(stackKey));
@@ -193,13 +197,13 @@ namespace NoWebGame.Combat.Stacks.Runtime
 
                 case CCDefinition cc:
                 {
-                    ApplyCrowdControl(stackKey, cc, after, tick, durationOverride, oldStatus);
+                    ApplyCrowdControl(stackKey, cc, after, tick, durationOverride, oldStatus,trace,amount);
                     return;
                 }
 
                 case TriggerableDefinition trigger:
                 {
-                    ApplyTrigger(stackKey, trigger, after, tick, durationOverride, metadata, oldStatus);
+                    ApplyTrigger(stackKey, trigger, after, tick, durationOverride, metadata, oldStatus,trace,amount);
                     return;
                 }
 
@@ -235,7 +239,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
         private void ApplyBuff(StackKey key, BuffDefinition definition, int after, long tick,
             ushort durationOverride, StackStatus previous)
         {
-            if (after == 0) { RemoveStackCompletely(key); return; }
+            if (after == 0) { RemoveStackCore(key); return; }
             var hadState = _stackStorage.ContainsKey(key);
             _buffContributions.TryGetValue(key, out var contribution);
             var change = _context.Stats.PrepareBuffChange(contribution, definition.Type, definition.Value, after);
@@ -271,8 +275,8 @@ namespace NoWebGame.Combat.Stacks.Runtime
             var hadVisible = Storage.TryGetRaw(key, out var visible);
             try
             {
-                if (after <= 0) Storage.RemoveStorage(key);
-                else Storage.AddStorage(key, new VariableState(after, tick));
+                if (after <= 0) Storage.RemoveStorageUnobserved(key);
+                else Storage.AddStorageUnobserved(key, new VariableState(after, tick));
                 _stackStorage[key] = new StackStatus(after, next);
             }
             catch
@@ -280,8 +284,8 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 _scheduler.Remove(next);
                 if (hadState) _stackStorage[key] = previous;
                 else _stackStorage.Remove(key);
-                if (hadVisible) Storage.AddStorage(key, visible);
-                else Storage.RemoveStorage(key);
+                if (hadVisible) Storage.AddStorageUnobserved(key, visible);
+                else Storage.RemoveStorageUnobserved(key);
                 throw;
             }
             _scheduler.Remove(previous.DelayId);
@@ -292,9 +296,10 @@ namespace NoWebGame.Combat.Stacks.Runtime
         /// 수량과 소유 증표를 확정한 뒤에만 되돌릴 수 없는 Pending 취소를 알립니다.
         /// </summary>
         private void ApplyCrowdControl(StackKey key, CCDefinition cc, int after, long tick,
-            ushort durationOverride, StackStatus previous)
+            ushort durationOverride, StackStatus previous, TraceRequestContext trace, int requested)
         {
-            if (after == 0) { RemoveStackCompletely(key); return; }
+            var observation=CaptureTrace(key);
+            if (after == 0) { RemoveStackCompletely(key,"ZeroAmount",trace,tick); return; }
             var hadState = _stackStorage.ContainsKey(key);
             _ccContributions.TryGetValue(key, out var contribution);
             var fresh = contribution == null;
@@ -322,9 +327,11 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 throw;
             }
             _scheduler.Remove(previous.DelayId);
+            ObserveChange(key,observation,trace,tick,requested,"committed","Apply");
             // 이 이후 실패는 확정된 CC를 되돌리지 않습니다. 재적용도 하지 않습니다.
             if (fresh)
             {
+                ObserveCCNotification(key,trace,contribution,tick);
                 try { _context.Act.NotifyCCCommitted(contribution); }
                 catch (Exception error) { Debug.LogException(error); }
             }
@@ -336,8 +343,9 @@ namespace NoWebGame.Combat.Stacks.Runtime
             if (_disposed) return;
             if (sv.Consumption != null)
             {
-                if (!sv.Consumption.CanConsume || sv.Consumption.Consumed) return;
-                var change = sv.Consumption.Begin(_currentTick); change?.Complete();
+                if (!sv.Consumption.CanConsume || sv.Consumption.Consumed)
+                { ObserveReceiptNoop(sv.Consumption,sv.Consumption.Consumed?"AlreadyConsumed":"Unavailable"); return; }
+                var change = sv.Consumption.Begin(_currentTick); change?.Complete(); change?.Observe(default);
                 return;
             }
             // 호환 호출도 ID만으로 임의 적용자의 스택을 제거하지 않습니다.
@@ -345,11 +353,13 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 ConsumeVariable(key, sv.Amount, _currentTick);
         }
 
-        public SwitchVariable CaptureVariable(VariableDefinition definition)
+        public SwitchVariable CaptureVariable(VariableDefinition definition,NoWebGame.Diagnostics.Runtime.AttackTrace cause=default)
         {
             if (_disposed) return default;
-            return Storage.TrySelect(definition, out var key, out var value)
-                ? new SwitchVariable(definition, value.Amount, new VariableConsumption(this, key, value.Amount)) : default;
+            if(!Storage.TrySelect(definition,out var key,out var value))return default;
+            var receipt=new VariableConsumption(this,key,value.Amount);
+            ObserveSelection(key,receipt,value.Amount,cause);
+            return new SwitchVariable(definition,value.Amount,receipt);
         }
         internal bool CanConsumeExact(StackKey key, int amount) => !_disposed && amount > 0 && key.def is VariableDefinition &&
             _stackStorage.TryGetValue(key, out var status) && status.Amount >= amount &&
@@ -370,18 +380,23 @@ namespace NoWebGame.Combat.Stacks.Runtime
             private readonly VariableState _visibleBefore;
             private readonly DelayId _replacement;
             private bool _finished;
+            private readonly long _capturedTick;
+            private string _tracePhase="provisional";
+            private bool _traceEmitted;
+            private readonly int _after;
+            // 이 객체는 Cast의 원자 구간에서 만들어집니다. 진단 객체/DTO 생성 없이 기존 scalar만 보존합니다.
             internal ConsumptionChange(StackManager owner, VariableConsumption receipt, long tick)
             {
-                _owner = owner; _receipt = receipt;
+                _owner = owner; _receipt = receipt; _capturedTick=tick;
                 var key = receipt.Key; var va = (VariableDefinition)key.def;
                 _before = owner._stackStorage[key]; owner.Storage.TryGetRaw(key, out _visibleBefore);
-                var after = _before.Amount - receipt.Amount;
+                var after = _before.Amount - receipt.Amount; _after=after;
                 if (va.isPeriodic && ShouldStartPeriodicOnRemove(_before.Amount, after, va.maxStacks))
                     _replacement = owner._scheduler.Start(tick, va.periodTick);
                 try
                 {
-                    if (after == 0) owner.Storage.RemoveStorage(key);
-                    else owner.Storage.AddStorage(key, new VariableState(after, tick));
+                    if (after == 0) owner.Storage.RemoveStorageUnobserved(key);
+                    else owner.Storage.AddStorageUnobserved(key, new VariableState(after, tick));
                     owner._stackStorage[key] = new StackStatus(after, IsValidDelay(_replacement) ? _replacement : _before.DelayId);
                     owner._consumptionChanges.Add(this);
                 }
@@ -391,7 +406,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
             {
                 if (_finished) return;
                 if (IsValidDelay(_replacement)) _owner._scheduler.Remove(_before.DelayId);
-                _receipt.MarkConsumed(); _finished = true;
+                _receipt.MarkConsumed(); _finished = true; _tracePhase="committed";
                 _owner._consumptionChanges.Remove(this);
             }
             internal void Rollback()
@@ -399,8 +414,8 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 if (_finished) return;
                 _owner._scheduler.Remove(_replacement);
                 _owner._stackStorage[_receipt.Key] = _before;
-                _owner.Storage.AddStorage(_receipt.Key, _visibleBefore);
-                _finished = true;
+                _owner.Storage.AddStorageUnobserved(_receipt.Key, _visibleBefore);
+                _finished = true; _tracePhase="rolledBack";
                 _owner._consumptionChanges.Remove(this);
             }
             internal void DiscardForDisposal()
@@ -408,7 +423,13 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 // 공개 전 보상 작업이 늦게 반환되어도 파괴된 소유자 상태를 복원하지 않습니다.
                 _owner._scheduler.Remove(_before.DelayId);
                 _owner._scheduler.Remove(_replacement);
-                _finished = true;
+                _finished = true; _tracePhase="discarded";
+                Observe(default);
+            }
+            internal void Observe(NoWebGame.Diagnostics.Runtime.AttackTrace cause)
+            {
+                if(_traceEmitted)return;_traceEmitted=true;
+                _owner.ObserveConsumption(_receipt,_before,_after,_replacement,_capturedTick,_tracePhase,cause);
             }
         }
         /// <summary>
@@ -418,6 +439,12 @@ namespace NoWebGame.Combat.Stacks.Runtime
         /// - Recharge/Accumulate 구분 없이 maxStacks 기반으로 동작
         /// </summary>
         public void ConsumeVariable(StackKey key, int consumeAmount, long tick)
+        {
+            var before=CaptureTrace(key);
+            ConsumeVariableCore(key,consumeAmount,tick);
+            ObserveChange(key,before,default,tick,-Math.Max(0,consumeAmount),"committed","Consume");
+        }
+        private void ConsumeVariableCore(StackKey key, int consumeAmount, long tick)
         {
             if (_disposed) return;
             if (consumeAmount <= 0)
@@ -441,8 +468,8 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 ApplyVariable(key, va, after, tick, 0, status);
                 return;
             }
-            if (after <= 0) Storage.RemoveStorage(key);
-            else Storage.AddStorage(key, new VariableState(after, tick));
+            if (after <= 0) Storage.RemoveStorageUnobserved(key);
+            else Storage.AddStorageUnobserved(key, new VariableState(after, tick));
             _stackStorage[key] = new StackStatus(after, status.DelayId);
         }
         /// <summary>
@@ -451,7 +478,13 @@ namespace NoWebGame.Combat.Stacks.Runtime
         /// - ResolveCache 호출(도메인 효과 해제)
         /// - Storage 제거(Variable)
         /// </summary>
-        private void RemoveStackCompletely(StackKey key)
+        private void RemoveStackCompletely(StackKey key,string reason="Remove",TraceRequestContext trace=default,long? tick=null)
+        {
+            var before=CaptureTrace(key);
+            RemoveStackCore(key);
+            ObserveChange(key,before,trace,tick??_currentTick,0,"committed",reason);
+        }
+        private void RemoveStackCore(StackKey key)
         {
             if (!_stackStorage.TryGetValue(key, out var status))
                 return;
@@ -495,7 +528,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
             ResolveCache(key);
 
             if (key.def is VariableDefinition)
-                Storage.RemoveStorage(key);
+                Storage.RemoveStorageUnobserved(key);
 
             _stackStorage.Remove(key);
         }
@@ -507,6 +540,16 @@ namespace NoWebGame.Combat.Stacks.Runtime
         /// - 아직 max 미만이면 다음 periodTick으로 Delay 재시작
         /// </summary>
         private void HandlePeriodicCompleted(StackKey key, long tick)
+        {
+            var before=CaptureTrace(key);
+            HandlePeriodicCore(key,tick);
+            ObserveChange(key,before,default,tick,1,"committed","PeriodicCompleted");
+            StackEvent(TraceCategory.VariableSwitch,"VariablePeriodicCompleted",key,default,tick,r=> {
+                var after=CaptureTrace(key);r.values=new[]{TraceValue.Integer("amountBefore",before.Amount),TraceValue.Integer("amountAfter",after.Amount),
+                    TraceValue.Text("reservationBefore",before.Delay.ToString()),TraceValue.Text("reservationAfter",after.Delay.ToString())};
+            });
+        }
+        private void HandlePeriodicCore(StackKey key, long tick)
         {
             if (key.def is not VariableDefinition va || !va.isPeriodic)
             {
@@ -558,9 +601,10 @@ namespace NoWebGame.Combat.Stacks.Runtime
         }
 
         private void ApplyTrigger(StackKey key, TriggerableDefinition trigger, int after, long tick,
-            ushort durationOverride, StackMetadata incoming, StackStatus previous)
+            ushort durationOverride, StackMetadata incoming, StackStatus previous,TraceRequestContext trace,int requested)
         {
-            if (after == 0) { RemoveStackCompletely(key); return; }
+            var observation=CaptureTrace(key);
+            if (after == 0) { RemoveStackCompletely(key,"ZeroAmount",trace,tick); return; }
             var hadState = _stackStorage.ContainsKey(key);
             var hadPayload = _metadata.TryGetValue(key, out var previousPayload);
             // 수량 증가가 0이어도 요청 payload는 한 번 합산합니다. overflow는 요청 전체 거부입니다.
@@ -579,17 +623,25 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 throw;
             }
             _scheduler.Remove(previous.DelayId);
+            ObserveChange(key,observation,trace,tick,requested,"committed","Accumulate");
             if (trigger.threshold <= 0 || trigger.threshold > trigger.maxStacks)
-            { Debug.LogWarning("StackTrigger preparation rejected: InvalidThreshold"); return; }
+            { ObserveTrigger(key,trace,tick,0,"TriggerPrepared","rejected","InvalidThreshold",after,payload.Metadata,default); Debug.LogWarning("StackTrigger preparation rejected: InvalidThreshold"); return; }
             if (after < trigger.threshold) return;
 
             // payloadは値コピー。準備中/実行中の再入Applyは_processingにより次のTickへ送られます。
-            if (!StackTriggerExecutor.TryPrepare(trigger.effect?.mechanism, trigger.effect?.mode ?? default,
-                    key.applier, payload.Metadata, $"Stack:{trigger.name}#{trigger.GetInstanceID()}/effect", out var prepared)) return;
+            var attempt=new TraceRequestContext(trace.Cause,"TriggerAttempt");
+            ObserveTrigger(key,trace,tick,attempt.RequestId,"TriggerAttempt","preparing",null,after,payload.Metadata,default);
+            var ready=StackTriggerExecutor.TryPrepare(trigger.effect?.mechanism, trigger.effect?.mode ?? default,
+                    key.applier, payload.Metadata, $"Stack:{trigger.name}#{trigger.GetInstanceID()}/effect", out var prepared,out var failureReason);
+            ObserveTrigger(key,trace,tick,attempt.RequestId,"TriggerPrepared",ready?"prepared":"rejected",failureReason,after,payload.Metadata,prepared.Trace);
+            if(!ready)return;
             // DelayIdをこの累積状態の識別子として再確認します。別の世代を消費しません。
             if (!_stackStorage.TryGetValue(key, out var current) || !current.DelayId.Equals(next)) return;
-            RemoveStackCompletely(key);
-            StackTriggerExecutor.ExecutePrepared(prepared);
+            var stateToken=GetTraceStateToken(key);
+            RemoveStackCompletely(key,"TriggerConsumed",trace,tick);
+            ObserveTrigger(key,trace,tick,attempt.RequestId,"TriggerConsumed","committed",null,after,payload.Metadata,prepared.Trace,stateToken);
+            ObserveTrigger(key,trace,tick,attempt.RequestId,"TriggerExecutionLinked","executing",null,after,payload.Metadata,prepared.Trace,stateToken);
+            StackTriggerExecutor.ExecutePrepared(prepared,attempt.RequestId,stateToken);
         }
 
         private void ResolveCache(StackKey stack)
@@ -622,7 +674,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
                     var delta = _resolving[i];
                     // 콜백/예외 전에 항목을 소비하여 다음 Tick에 재생되지 않게 합니다.
                     _resolving[i] = default;
-                    try { ApplyStackCore(delta.Key, delta.Amount, tick, delta.DurationOverride, delta.Metadata); }
+                    try { ApplyObserved(delta.Key, delta.Amount, tick, delta.DurationOverride, delta.Metadata,delta.Trace); }
                     catch (Exception error) { Debug.LogException(error); }
                 }
             }
@@ -634,6 +686,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
         {
             if (_disposed) return;
             _disposed = true; // 외부에서 남은 참조로 요청해도 다시 누적하지 않습니다.
+            var disposal=CaptureDisposal();
             _collecting.Clear(); _resolving.Clear();
             foreach (var change in _consumptionChanges) change.DiscardForDisposal();
             _consumptionChanges.Clear();
@@ -642,9 +695,10 @@ namespace NoWebGame.Combat.Stacks.Runtime
             // 종류별 제거 순서에서 일시적인 int overflow가 생기지 않도록 전체 기여를 함께 회수합니다.
             _context.Stats?.Stats.ReleaseBuffsForDisposal(_buffContributions.Values);
             foreach (var key in _stackStorage.Keys)
-                if (key.def is VariableDefinition) Storage.RemoveStorage(key);
+                if (key.def is VariableDefinition) Storage.RemoveStorageUnobserved(key);
             _ccContributions.Clear(); _buffContributions.Clear();
             _metadata.Clear(); _stackStorage.Clear();
+            ObserveDisposal(disposal); _traceStates.Clear();
         }
     }
 
@@ -654,13 +708,14 @@ namespace NoWebGame.Combat.Stacks.Runtime
         public readonly int Amount;
         public readonly StackMetadata Metadata;
         public readonly ushort DurationOverride;
+        public readonly TraceRequestContext Trace;
 
-        public StackDelta(StackKey key, int amount, StackMetadata metadata = default, ushort durationOverride = 0)
+        public StackDelta(StackKey key, int amount, StackMetadata metadata = default, ushort durationOverride = 0, TraceRequestContext trace = default)
         {
             Key = key;
             Amount = amount;
             Metadata = metadata;
-            DurationOverride = durationOverride;
+            DurationOverride = durationOverride; Trace=trace;
         }
     }
 }

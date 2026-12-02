@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Mechanisms;
 using global::NoWebGame.Entities.Core;
 using global::NoWebGame.Input;
@@ -71,6 +72,7 @@ namespace NoWebGame.Combat.Targeting
 
         public TargetResolveResult ResolveTarget(TargetRequest request)
         {
+            GameplayTraceHooks.TargetQuery(request,"query");
             if (request.Targeting.IsRelative) return ResolveRelative(request);
             AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} queryLayers={request.TargetMask.value} min={request.MinRange} max={request.MaxRange}");
             switch (request.Mode)
@@ -109,17 +111,19 @@ namespace NoWebGame.Combat.Targeting
             var hit = Physics2D.OverlapPoint(worldPos, req.TargetMask);
             if (!hit)
             {
+                GameplayTraceHooks.TargetQuery(req,"rejected","NoCollider",point:worldPos);
                 AttackLog.Write(req.Trace, "TargetRejected", $"reason=NoCollider queryLayers={req.TargetMask.value} point={worldPos}");
                 return new TargetResolveResult(default, req.CasterPos, false);
             }
 
             var entity = EntityIdentity.FromCollider(hit);
-            if (!EntityIdentity.IsValid(entity)) { AttackLog.Write(req.Trace, "TargetRejected", $"reason=InvalidEntity entity={AttackLog.Identity(entity)} collider={AttackLog.Identity(hit)}"); return new TargetResolveResult(default, req.CasterPos, false); }
+            if (!EntityIdentity.IsValid(entity)) { GameplayTraceHooks.TargetQuery(req,"rejected","InvalidEntity",entity,point:worldPos); AttackLog.Write(req.Trace, "TargetRejected", $"reason=InvalidEntity entity={AttackLog.Identity(entity)} collider={AttackLog.Identity(hit)}"); return new TargetResolveResult(default, req.CasterPos, false); }
 
             // 사거리 계산
             var distance = Vector2.Distance(req.CasterPos.AsVector2, entity.transform.position);
             if (distance > req.MaxRange || distance < req.MinRange)
             {
+                GameplayTraceHooks.TargetQuery(req,"rejected","Range",entity,point:worldPos,distance:distance);
                 AttackLog.Write(req.Trace, "TargetRejected", $"reason=Range distance={distance} min={req.MinRange} max={req.MaxRange}");
                 return new TargetResolveResult(default, req.CasterPos, false);
             }
@@ -129,6 +133,7 @@ namespace NoWebGame.Combat.Targeting
                 if(debugLog) Debug.Log("[TargetResolver] 타깃 불가능한 엔터티");
                 return new TargetResolveResult(default, req.CasterPos, false);
             }
+            GameplayTraceHooks.TargetQuery(req,"selected","Allowed",entity,point:worldPos,distance:distance);
             AttackLog.Write(req.Trace, "TargetResolved", $"entity={AttackLog.Identity(entity)} distance={distance}");
 
             return new TargetResolveResult(
@@ -141,6 +146,7 @@ namespace NoWebGame.Combat.Targeting
             // 1. 커서 월드 좌표 획득
             if (!cursorResolver.TryGetCursorWorld(out var cursorWorld, out _))
             {
+                GameplayTraceHooks.TargetQuery(req,"rejected","CursorUnavailable");
                 AttackLog.Write(req.Trace, "TargetRejected", "reason=CursorUnavailable");
 
                 return new TargetResolveResult(default, req.CasterPos, false);
@@ -172,6 +178,7 @@ namespace NoWebGame.Combat.Targeting
         public TargetResolveResult Detect(Transform caster, DetectMechanism detect, AttackTrace trace = default)
         {
             var request = new TargetRequest(caster, detect.MinRange, detect.MaxRange, detect.requiredMode, detect.Mask, trace, detect.Targeting);
+            GameplayTraceHooks.TargetQuery(request,"query");
             if (request.Targeting.IsRelative) return ResolveRelative(request);
             TargetResolveResult result;
             switch (request.Mode)

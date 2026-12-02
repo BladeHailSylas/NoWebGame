@@ -1,3 +1,4 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using global::NoWebGame.Combat.Casting;
 using global::NoWebGame.Combat.Targeting;
 using global::NoWebGame.Diagnostics.Runtime;
@@ -101,7 +102,7 @@ namespace NoWebGame.Combat.Actions
         public void ExecuteAttack(SkillSlot slot)
         {
             var trace = _attacker.BeginInput(slot);
-            if (_mover.PreventingActivation) { AttackLog.Write(trace, "InputRejected", "reason=DashPreventsActivation"); return; }
+            if (_mover.PreventingActivation) { ObserveInputRejected(trace,"DashPreventsActivation"); AttackLog.Write(trace, "InputRejected", "reason=DashPreventsActivation"); return; }
             _attacker.EnqueueCast(slot, null, trace);
         }
 
@@ -110,12 +111,14 @@ namespace NoWebGame.Combat.Actions
         {
             var trace = _attacker.BeginInput(slot, target?.Trace ?? default);
             if (_mover.PreventingActivation || !CanAttack || target == null)
-            { AttackLog.Write(trace, "InputRejected", $"reason={(_mover.PreventingActivation ? "DashPreventsActivation" : !CanAttack ? "CrowdControl" : "MissingExplicitTarget")}"); return; }
+            { ObserveInputRejected(trace,_mover.PreventingActivation ? "DashPreventsActivation" : !CanAttack ? "CrowdControl" : "MissingExplicitTarget"); AttackLog.Write(trace, "InputRejected", $"reason={(_mover.PreventingActivation ? "DashPreventsActivation" : !CanAttack ? "CrowdControl" : "MissingExplicitTarget")}"); return; }
             _attacker.EnqueueCast(slot, target, trace);
         }
 
+        private static void ObserveInputRejected(AttackTrace trace,string reason) => GameplayTraceHooks.Observe(TraceCategory.CastCommit,trace,"CastRejected",r=> {r.phase="inputGate";r.reason=reason;});
         public void ApplyCC(CCData cc)
         {
+            var before=TraceCounters;
             switch (cc.Type)
             {
                 case EffectType.Rooted:
@@ -130,9 +133,13 @@ namespace NoWebGame.Combat.Actions
                     Innoxious();
                     break;
             }
+            ObserveOrdinaryCC(before,"apply");
         }
 
         /// <summary>한 Stack 주기가 소유한 제한입니다. 종료된 증표는 새 주기에 재사용하지 않습니다.</summary>
+        // 진단용 순수 값 복사입니다. 제한을 획득/해제하거나 Pending을 변경하지 않습니다.
+        internal (int movement,int attack,int ownedMovement,int ownedAttack) TraceCounters =>
+            (_immovableCount,_innoxiousCount,_ownedImmovableCount,_ownedInnoxiousCount);
         internal sealed class CCContribution
         {
             internal readonly ActBridge Owner;
@@ -173,6 +180,7 @@ namespace NoWebGame.Combat.Actions
         }
         public void RemoveCC(CCData cc)
         {
+            var before=TraceCounters;
             switch (cc.Type)
             {
                 case EffectType.Rooted:
@@ -187,6 +195,16 @@ namespace NoWebGame.Combat.Actions
                     _immovableCount = Mathf.Max(_ownedImmovableCount, _immovableCount - 1);
                     break;
             }
+            ObserveOrdinaryCC(before,"remove");
+        }
+        private void ObserveOrdinaryCC((int movement,int attack,int ownedMovement,int ownedAttack) before,string action)
+        {
+            GameplayTraceHooks.Observe(TraceCategory.CC,default,"CCContributionChanged",r=> {
+                r.links.ownerId=GameplayTraceHooks.Identity(this);r.phase="ordinary";
+                r.values=new[]{TraceValue.Text("action",action),TraceValue.Integer("movementBefore",before.movement),TraceValue.Integer("movementAfter",_immovableCount),
+                    TraceValue.Integer("attackBefore",before.attack),TraceValue.Integer("attackAfter",_innoxiousCount),TraceValue.Integer("ownedMovementAfter",_ownedImmovableCount),TraceValue.Integer("ownedAttackAfter",_ownedInnoxiousCount),
+                    TraceValue.Boolean("canMove",CanMove),TraceValue.Boolean("canAttack",CanAttack)};
+            });
         }
         private void Immovable()
         {
