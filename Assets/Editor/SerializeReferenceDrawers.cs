@@ -1,14 +1,23 @@
-using Moves;
-using Moves.ObjectEntity;
+using NoWebGame.Moves;
+using NoWebGame.Moves.ObjectEntity;
+
+
 using UnityEditor;
 
 namespace Editor
 {
-    [CustomPropertyDrawer(typeof(INewParams), true)]
-    public class INewParamsDrawer : SerializeReferenceDrawerBase<INewParams>
+    [CustomPropertyDrawer(typeof(INewMechanism), true)]
+    public class INewMechanismDrawer : SerializeReferenceDrawerBase<INewMechanism>
     {
-        protected override string DropdownLabel => "Param Type";
-        protected override string FieldLabel => "Param Data";
+        protected override string DropdownLabel => "Mechanism Type";
+        protected override string FieldLabel => "Mechanism Data";
+    }
+    
+    [CustomPropertyDrawer(typeof(NewMechanism), true)]
+    public class NewMechanismDrawer : SerializeReferenceDrawerBase<NewMechanism>
+    {
+        protected override string DropdownLabel => "Mechanism Type";
+        protected override string FieldLabel => "Mechanism Data";
     }
 
     [CustomPropertyDrawer(typeof(IAreaShapes), true)]
@@ -16,5 +25,12 @@ namespace Editor
     {
         protected override string DropdownLabel => "Shape Type";
         protected override string FieldLabel => "Shape Data";
+    }
+
+    [CustomPropertyDrawer(typeof(MechanismData), true)]
+    public class SkillDataDrawer : SerializeReferenceDrawerBase<MechanismData>
+    {
+        protected override string DropdownLabel => "Skill Type";
+        protected override string FieldLabel => "Skill Data";
     }
 }
