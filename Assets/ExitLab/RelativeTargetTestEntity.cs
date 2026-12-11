@@ -1,11 +1,11 @@
 #if UNITY_EDITOR
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Actions;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Movement;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Movement;
 
 
 

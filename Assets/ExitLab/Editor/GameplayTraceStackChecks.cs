@@ -187,6 +187,10 @@ namespace ExitLab
                 Check(selections.Any(r=>V(r,"consume").boolean) && selections.Any(r=>!V(r,"consume").boolean),"Switch records both consume policies");
                 Check(commits.Any(r=>!string.IsNullOrEmpty(r.links.receiptId) && selections.Any(s=>s.links.receiptId==r.links.receiptId && s.links.commandId==r.links.commandId)),"Switch admission and committed consumption share receipt and command");
                 Check(selections.Any(s=>rows.Any(r=>r.eventName=="SwitchSelected" && r.phase=="executing" && r.links.commandId==s.links.commandId && V(r,"branchType").text==V(s,"branchType").text && V(r,"capturedAmount").integer==V(s,"capturedAmount").integer)),"delayed execution preserves recorded branch and amount");
+                Check(commits.GroupBy(r=>r.links.receiptId).All(g=>!string.IsNullOrEmpty(g.Key) && g.Count()==1),"every paid receipt commits only once");
+                Check(commits.All(r=>selections.Any(a=>a.links.receiptId==r.links.receiptId && a.links.commandId==r.links.commandId)),"all receipt commits join an admitted selection");
+                var executing=rows.Where(r=>r.eventName=="SwitchSelected" && r.phase=="executing").ToArray();
+                Check(executing.Length>0 && executing.All(r=>selections.Any(a=>a.links.commandId==r.links.commandId && V(a,"branchType").text==V(r,"branchType").text && V(a,"capturedAmount").integer==V(r,"capturedAmount").integer)),"all executions preserve admitted branch and amount");
                 File.WriteAllText(Path.Combine(Output,"g34-switch-trace-path.txt"),session.FilePath);
             }
         }

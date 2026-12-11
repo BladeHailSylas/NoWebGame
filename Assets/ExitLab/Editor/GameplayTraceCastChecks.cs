@@ -120,6 +120,11 @@ namespace ExitLab
         private static void StructuredEvidence()
         {
             var rows=File.ReadAllLines(File.ReadAllText(Path.Combine(Output,"g2-domain-file.txt"))).Select(JsonUtility.FromJson<TraceRecord>).ToArray();
+            var commits = rows.Where(r=>r.eventName=="CastCommitted").ToArray();
+            Check(commits.Length==2 && commits.Select(r=>r.links.commandId).Distinct().Count()==2,"both admitted roots have unique commit and exactly one cost");
+            Check(commits.Sum(r=>Value(r,"manaBefore").integer-Value(r,"manaAfter").integer)==40,"full session root cost is 40, child cost absent");
+            var cancelled = rows.Single(r=>r.eventName=="CommitTransition" && Value(r,"to").text=="Cancelled");
+            Check(!rows.Any(r=>r.eventName=="ExecutionStarted" && r.links.commandId==cancelled.links.commandId),"cancelled root has no execution anywhere in complete session");
             var commit=rows.First(r=>r.eventName=="CastCommitted");
             Check(Value(commit,"manaBefore").integer==100 && Value(commit,"manaAfter").integer==80 && Value(commit,"pendingAfter").boolean,"Commit scalar snapshot matches actual publish boundary");
             Check(commit.tickKnown && commit.tick=="0" && commit.clockKnown,"valid zero Tick has known clock identity");
@@ -139,18 +144,30 @@ namespace ExitLab
         }
         private static void DeathCallback()
         {
-            var session=Begin("death");var stats=new StatsContainer(new BaseStatsContainer(100,0,10,0,100,0,0));
-            Action reset=()=>stats.ResetToBase();
+            // 진단용 소유자가 없거나 Unity 객체가 파괴되어도 게임의 사망 콜백은 동일하게 실행되어야 합니다.
+            foreach(var ownerKind in new[]{"null","alive","destroyed"})
+            {
+            var owner=ownerKind=="null"?null:new GameObject("Death callback owner");
+            try
+            {
+            var session=Begin("death-"+ownerKind);var stats=new StatsContainer(new BaseStatsContainer(100,0,10,0,100,0,0));
+            if(owner)typeof(StatsContainer).GetField("TraceOwner",Hidden).SetValue(stats,owner.transform);
+            if(ownerKind=="destroyed")UnityEngine.Object.DestroyImmediate(owner);
+            var callbacks=0;
+            Action reset=()=>{callbacks++;stats.ResetToBase();};
             typeof(StatsContainer).GetEvent("Died",Hidden).GetAddMethod(true).Invoke(stats,new object[]{reset});
             var trace=AttackTrace.Root(null).Command().Effect().Damage();
             stats.ReduceStat(ReduceType.Health,new DamageData(DamageType.Fixed,100,200,0,1,null,trace));
-            Check(stats.Health==100 && !stats.IsDead,"death callback still resets actual state synchronously");
+            Check(callbacks==1 && stats.Health==100 && !stats.IsDead,"death callback resets synchronously exactly once: "+ownerKind);
             Finish(session);
             var rows=File.ReadAllLines(session.FilePath).Select(JsonUtility.FromJson<TraceRecord>).ToArray();
             var applied=rows.Single(r=>r.eventName=="DamageApplied");
             Check(Value(applied,"hpAfter").integer==0 && Value(applied,"deadAfter").boolean,"damage snapshot captured before callback reset");
             Check(long.Parse(applied.seq)<long.Parse(rows.Last(r=>r.eventName=="StatsReset").seq),"damage before callback Reset evidence order");
             var math=rows.Single(r=>r.eventName=="DamageCalculated");Check(Value(math,"fixedBypass").boolean && !Value(math,"drClamped").known,"Fixed damage does not invent DR application");
+            }
+            finally { if(owner)UnityEngine.Object.DestroyImmediate(owner); }
+            }
         }
         private static void ObserverBoundary()
         {

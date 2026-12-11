@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NoWebGame.Combat.Definitions.SkillData
   mechanismData:
     rid: 5885962084281483336
+  ManaCost: 0
   references:
     version: 2
     RefIds:
@@ -22,13 +23,21 @@ MonoBehaviour:
       data:
         mechanism:
           rid: 5885962084281483353
-        mode: 0
+        mode: 1
         requireRetarget: 0
         respectBusy: 0
         targetSource: 0
     - rid: 5885962084281483353
       type: {class: MeleeMechanism, ns: NoWebGame.Combat.Mechanisms, asm: Assembly-CSharp}
       data:
+        destination:
+          mode: 0
+          position:
+            representation: 0
+            anchor: 0
+            direction: 0
+            angleDegrees: 0
+            distance: 0
         cooldownTicks: 0
         delayTicks: 0
         minRange: 0
@@ -60,6 +69,14 @@ MonoBehaviour:
     - rid: 5885962084281483355
       type: {class: DetectMechanism, ns: NoWebGame.Combat.Mechanisms, asm: Assembly-CSharp}
       data:
+        destination:
+          mode: 0
+          position:
+            representation: 0
+            anchor: 0
+            direction: 0
+            angleDegrees: 0
+            distance: 0
         cooldownTicks: 0
         delayTicks: 0
         minRange: 0
@@ -86,6 +103,14 @@ MonoBehaviour:
     - rid: 5885962084281483357
       type: {class: AreaMechanism, ns: NoWebGame.Combat.Mechanisms, asm: Assembly-CSharp}
       data:
+        destination:
+          mode: 0
+          position:
+            representation: 0
+            anchor: 0
+            direction: 0
+            angleDegrees: 0
+            distance: 0
         cooldownTicks: 0
         delayTicks: 0
         minRange: 0
@@ -112,6 +137,14 @@ MonoBehaviour:
     - rid: 5885962084281483359
       type: {class: DetectMechanism, ns: NoWebGame.Combat.Mechanisms, asm: Assembly-CSharp}
       data:
+        destination:
+          mode: 0
+          position:
+            representation: 0
+            anchor: 0
+            direction: 0
+            angleDegrees: 0
+            distance: 0
         cooldownTicks: 0
         delayTicks: 0
         minRange: 0
@@ -138,6 +171,14 @@ MonoBehaviour:
     - rid: 5885962084281483361
       type: {class: AreaMechanism, ns: NoWebGame.Combat.Mechanisms, asm: Assembly-CSharp}
       data:
+        destination:
+          mode: 0
+          position:
+            representation: 0
+            anchor: 0
+            direction: 0
+            angleDegrees: 0
+            distance: 0
         cooldownTicks: 0
         delayTicks: 0
         minRange: 0
@@ -164,6 +205,14 @@ MonoBehaviour:
     - rid: 5885962084281483363
       type: {class: DetectMechanism, ns: NoWebGame.Combat.Mechanisms, asm: Assembly-CSharp}
       data:
+        destination:
+          mode: 0
+          position:
+            representation: 0
+            anchor: 0
+            direction: 0
+            angleDegrees: 0
+            distance: 0
         cooldownTicks: 0
         delayTicks: 0
         minRange: 0
@@ -190,6 +239,14 @@ MonoBehaviour:
     - rid: 5885962084281483365
       type: {class: AreaMechanism, ns: NoWebGame.Combat.Mechanisms, asm: Assembly-CSharp}
       data:
+        destination:
+          mode: 0
+          position:
+            representation: 0
+            anchor: 0
+            direction: 0
+            angleDegrees: 0
+            distance: 0
         cooldownTicks: 0
         delayTicks: 0
         minRange: 0

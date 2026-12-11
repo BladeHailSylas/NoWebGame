@@ -13,14 +13,14 @@
 
 | 항목 | 기록 |
 |---|---|
-| 시험자 / 시험 일시 | FredJ / 11.26.2026|
-| 소스 기준 또는 DR 수정 반영 여부 | 반영된 버전으로 실험 |
-| Unity 버전 / 운영체제 | |
-| 시험 씬 경로 / 실제 전투 씬 경로 | |
-| Tick 속도 / 관측한 프레임 상태 | |
-| 사용 Spec·스킬 변형 경로 | |
-| 원본과 다른 시험 설정 | |
-| 로그·영상·스크린샷 저장 위치 | |
+| 시험자 / 시험 일시 | FredJ / 11.26.2026 |
+| 소스 기준 또는 DR 수정 반영 여부 | 반영된 버전으로 실험(원격 commit `9d98374`) |
+| Unity 버전 / 운영체제 | `6000.3.10f1` / Windows 11 Home |
+| 시험 씬 경로 / 실제 전투 씬 경로 | `Assets/PlayGroundAssets/Scenes/PGBattlefield` / `Assets/Scenes/BattleField` |
+| Tick 속도 / 관측한 프레임 상태 | 목표 60tps(안정된 idle 상태에서 최대 ±2tick 오차 발생 가능) /  |
+| 사용 Spec·스킬 변형 경로 | 기재하지 않음 |
+| 원본과 다른 시험 설정 | 없음 |
+| 로그·영상·스크린샷 저장 위치 | 기재하지 않음 |
 
 ## 고정 Entity 구성
 
@@ -28,20 +28,20 @@ Relation Profile은 기본적으로 LegacyLayer를 사용합니다. 이름과 �
 
 | 이름 | 구성 | 레이어 | Spec 경로 / 설정 확인 결과 |
 |---|---|---|---|
-| Player | 사용자 입력 PlayerEntity | You | |
-| DummyAlly | AI 없음 | Ally | |
-| CasterEnemy1 | AI 활성 EnemyEntity | Foe | |
-| CasterEnemy2 | AI 활성 EnemyEntity | Foe | |
-| DummyEnemy | AI 없음 EnemyEntity | Foe | |
+| Player | 사용자 입력 PlayerEntity | You | `Assets/ObjectInstances/CharacterSpec/New Challenger` / 정상 |
+| DummyAlly | AI 없음 EnemyEntity | Ally | `Assets/ObjectInstances/CharacterSpec/New Challenger` / 정상 |
+| DummyEnemy | AI 없음 EnemyEntity | Foe | `Assets/ObjectInstances/CharacterSpec/New Challenger` / 정상 |
+| CasterEnemy1 | AI 활성 EnemyEntity | Foe | `Assets/PlayGroundAssets/ObjectInstances/PGChallenger2` / 정상 |
+| CasterEnemy2 | AI 활성 EnemyEntity | Foe | `Assets/PlayGroundAssets/ObjectInstances/PGChallenger2` / 정상 |
 
-- [ ] 이름 5개가 위와 일치하고 중복되지 않습니다.
-- [ ] AI의 기본 공격은 TowardsEntity이며 유효한 사거리를 사용합니다.
-- [ ] AI Target Relations와 기술의 효과 허용 설정을 각각 확인했습니다.
-- [ ] 필요한 피해 수신 대상에 실제 이름이 AllowEnemyDamage인 Variable을 연결했습니다.
-- [ ] 두 Caster의 동일 Key 계열 비교에는 같은 Stack 정의를 사용합니다.
-- [ ] 임시 자기 피해 Trigger는 해당 시험에서만 켭니다.
-- [ ] 변경할 ScriptableObject는 복제본으로 분리했습니다.
-- [ ] DR 수정 후 import·컴파일이 완료됐고 새 컴파일/누락 참조 오류가 없습니다.
+- [V] 이름 5개가 위와 일치하고 중복되지 않습니다.
+- [V] AI의 기본 공격은 TowardsEntity이며 유효한 사거리를 사용합니다.
+- [V] AI Target Relations와 기술의 효과 허용 설정을 각각 확인했습니다.
+- [V] 필요한 피해 수신 대상에 실제 이름이 AllowEnemyDamage인 Variable을 연결했습니다.
+- [V] 두 Caster의 동일 Key 계열 비교에는 같은 Stack 정의를 사용합니다.
+- [V] 임시 자기 피해 Trigger는 해당 시험에서만 켭니다.
+- [V] 변경할 ScriptableObject는 복제본으로 분리했습니다.
+- [V] DR 수정 후 import·컴파일이 완료됐고 새 컴파일/누락 참조 오류가 없습니다.
 
 **배치 전환:** 정량 시험에서는 두 Caster의 AI를 끕니다. 두 Caster가 Player에게 같은 CC를 적용하는 시험에서는 DummyAlly를 비활성화하거나 탐색 범위 밖에 둡니다. DummyEnemy는 두 Caster와 같은 진영이므로 기본 Enemy 선택의 공격 대상이 아니며 Player의 관측 대상으로 사용합니다. 진영 판정 시험에서는 DummyAlly를 다시 활성화합니다.
 
@@ -260,6 +260,7 @@ DummyAlly를 다시 포함하여 관계 시험을 하고, 무효 대상 시험�
 
 필수 항목의 FAIL/BLOCKED/미실시가 남으면 릴리스 가능으로 확정하지 않습니다. 새 컴파일·참조 오류, 비용/소비 중복, HP 계산 오류, 영구 CC/Pending, 유령 실행·상태 누수는 차단 후보입니다. 모든 결과를 검토한 뒤 `테스트 완료·릴리스 승인 대기` 여부를 판단하며, 이 점검표의 완료 자체는 Version Bump나 원격 push 승인이 아닙니다.
 
+
 ## Gameplay Trace 증거 기록 (G5 추가)
 
 위 기존 시험 정보·체크 상태·관측 결과는 보존합니다. 아래는 추가 증거표이며 자동 검사 결과를 수동 PASS로 옮기지 않습니다. 과정과 결과는 각각 `부합 / 불일치 / 판정 불가`로 기록합니다. 둘 다 판정 가능한 경우에만 네 가지 조합으로 분류합니다.
@@ -289,3 +290,65 @@ DummyAlly를 다시 포함하여 관계 시험을 하고, 무효 대상 시험�
 - [ ] 의도된 영구/periodic Stack·예약과 예상하지 않은 잔류를 구분했습니다.
 
 불일치가 한 축이라도 있으면 조사 대상으로 남깁니다. 기록 누락으로 판정 불가인 항목은 기능 실패로 단정하지 않으며 충분한 기록으로 재시험합니다.
+
+
+---
+
+## V4 최신 후보 검증 기록 — 2026-12-04 추가
+
+위의 FredJ / 11.26.2026 / commit 9d98374 기록과 `[V]` 준비 체크는 원문 그대로 보존했습니다. 아래 기록과 합쳐 최신 사용자 PASS로 해석하지 않습니다. [V4 보고서](V02ValidationV4Report.md), [세부 조건 대조표](V02ValidationV4Coverage.md), [최신 가이드의 V4 절](V02FinalPlaytestGuide.md)을 참조하십시오.
+
+### 자동 검증 근거와 미완료 구분
+
+| 범위 | 자동 결과 | 사람이 반복할 범위 |
+|---|---|---|
+| T01~T03 | V4 선택 증거의 과정·결과 판정 참조 | H1 장치/포커스/해제, H2 공간·취소 복귀 |
+| T04~T06 | Buff20주기/실제 DR15행/CC4종20주기 및 명중 행렬 | H2 화면 수치와 제한/복귀 체감 |
+| T07~T09 | Trigger 반복/준비 실패·0요청/Variable·receipt 로직 | H3 표시 (T08.05 실제 Skill 연결 자동 PASS) |
+| T10~T11 | 자연 AI·피해/실제 Projectile·대표 애셋 smoke | H3 AI·목표·후속 표시 |
+| T12 | 동일 실행30주기·Drain. Driver 명시 Destroy 정책 | H4 최소10분 자유 전투, 자동 사망·파괴는 별도 미검증 |
+| T13 | 자연 수명 및 실제 Play3회 ON/ON | H4 실제 씬의 오류·표시·조작 |
+
+이 표는 자동 근거의 안내이며 사용자 시행 결과를 자동으로 채우지 않습니다. 세부 자동 조건이 FAIL/미완료/판정 불가이거나 후보가 변경되면 해당 원 절차·횟수는 유지합니다. 2026-12-11 현재 **H1~H4 사용자 확인 PASS / FINAL-01·02 해소 / 사용자 승인 후 Alpha 0.2 Version Bump 완료**입니다. 재실행 및 영향 없는 기존 근거 재사용 범위는 [후속 검증 보고서](V02FinalRegressionFixReport.md), 현재 버전 상태는 [릴리스 노트](V02ReleaseNotes.md)를 참조하십시오.
+
+### 이번 사용자 시행의 환경
+
+| 항목 | 사용자가 작성 |
+|---|---|
+| 시험자 / 일시 | 미기록 |
+| 후보 hash 또는 V4 이후 변경 파일 | 미기록 |
+| 대표 복제 씬 경로 | 미기록 (기준 PGBattlefield) |
+| Player 및 네 Enemy 타입의 이름·진영·Spec/Skill | 미기록 |
+| AI / 임시 Trigger / 회복 설정 | 미기록 |
+| Reload | 미확인 (V4 기준 Domain/Scene ON/ON) |
+| Trace 경로 / sessionId / category / actor 범위 | 미기록 |
+| 기록량 예상 및 종료 health | 미확인 |
+
+### 사용자 잔여 항목
+
+| 항목 | 실행 범위 | 과정 | 결과 | 최종 판정 | 근거/메모 |
+|---|---|---|---|---|---|
+| H1 | 실제5개 바인딩 누름·유지·해제, 거부 후 복귀 | 사용자 확인 | 사용자 확인 | PASS | 이전 시험 완료를 사용자 보고; 세부 영상/marker는 미제출 |
+| H2 | Entity/Position 공간, 네 CC 제한/해제, Buff/DR 화면 일치 | 사용자 확인 | 사용자 확인 | PASS | 이전 시험 확인 및 후속 정상 동작 보고. Dash 물리 종료는 Trace 단독 입증 아님 |
+| H3 | 두 AI 목표/이동/공격, Projectile·Trigger·Switch 후속 표시 | Trace + 사용자 확인 | 사용자 확인 | PASS | 075603 세션의 네 AI·효과; 보존형 Switch/Triggerable은 기존 및 이후 1회 별도 확인 |
+| H4 | 최소10분 자유 복합 전투와 유한 효과 Drain | Trace + 사용자 확인 | 사용자 확인 | PASS | PC 타이머 10분 이상, 입력 재개 정상, 유한 효과 정리 사용자 확인. footer를 게임 Drain으로 대체하지 않음 |
+| T08.05 자동 보완 | 복제 실패 Trigger의 실제 Skill2(0)→큐→재시도·만료 뒤 미발동 | 자동 PASS | 자동 PASS | 자동 PASS | V4.TriggerRetryAsset, 사용자 시행과 구분 |
+| 자동 사망→비활성화/파괴 | Driver 명시 파괴와 별개의 후속 정책 | 미검증 | 미검증 | 별도 미검증 | 사용자 승인에 따라 T12 자동 파괴 요구로 간주하지 않음 |
+
+각 시행에 예상값·실제값, test/run marker, 관련 root/state/receipt/seq 구간과 화면 메모/영상 경로를 남깁니다. 과정/결과 중 하나라도 불일치면 FAIL, 근거가 부족하면 해당 축 판정 불가입니다. 이미 확인한 FAIL을 기록 부족으로 낮추지 않습니다. 물리 장치·표시의 증거는 Trace만으로 대신하지 않습니다.
+
+- [x] 필수 자동 조건(T08.05 포함)의 후보 근거를 재실행 및 영향 분석에 따른 재사용으로 확인했습니다.
+- [x] H1~H4의 과정·결과와 실제 화면/조작 관측을 사용자 진술 및 Trace로 제출했습니다.
+- [x] 새 차단 항목의 수정·회귀 성공과 자동 사망·파괴 미검증 정책을 검토했습니다.
+- [x] 사용자 결과 및 후속 회귀 검토가 완료되었습니다.
+- [x] 사용자가 v0.2 Version Bump를 승인하여 Alpha 0.2로 갱신했습니다. Git 커밋·태그·push·빌드 배포는 수행하지 않았습니다.
+
+### 2026-12-11 사용자 확인 및 후보 재검증
+
+사용자 진술은 이번 대화에서 확인했습니다. H1/H2는 이전 시행 완료, H3/H4는 후속 자유 전투 및 별도 대표 시행을 포함합니다. 영상·정밀 marker가 제출되었다는 의미는 아닙니다. 기존 11월 점검 원문과 V4 당시 환경표는 보존합니다.
+
+- 후속 Trace: `20261211T075603545Z_8244e147c72e4b9da0c0201c5a96bd39.jsonl`, session `8244e147c72e4b9da0c0201c5a96bd39`, All/actorFilter 없음.
+- 관측 Entity: Player, CasterAlly1/2, CasterEnemy1/2, DummyEnemy. Player 외 Variable 소비 및 공유 Spec 상태 독립성은 이번 수동 시행에서 미검증입니다.
+- 실제 시간은 PC 타이머 10분 이상. Tick 환산을 실제 경과 시간으로 대체하지 않습니다. 정리는 사용자 관측이며 로그가 전역 예약 0을 입증하지는 않습니다.
+- 씬의 정확한 저장 경로·당시 Reload 설정·개별 Spec 목록은 사용자 세부 기록이 없습니다. 현재 저장 후보 및 V4 설정과 실제 Play 중 변경을 구분합니다.
+- **사망 경로 FAIL은 H 결과로 덮지 않고 사용자 수정 및 소유자3종·Cast·T12 회귀 성공으로 해소했습니다.** AI 확률 검사도 갱신 후51 assertions PASS입니다. [후속 검증 보고서](V02FinalRegressionFixReport.md)를 현재 판정으로 사용하고 [최초 확인 보고서](V02ReleaseReadinessReport.md)의 실패 이력은 보존합니다.

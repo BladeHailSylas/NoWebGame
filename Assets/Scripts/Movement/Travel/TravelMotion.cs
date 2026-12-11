@@ -1,8 +1,8 @@
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Spatial;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Entities.Core;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
 using System;
 using System.Collections.Generic;
 
@@ -25,6 +25,11 @@ namespace NoWebGame.Movement.Travel
         private readonly int _speed;
         private readonly bool _penetrative;
         private readonly int _walls;
+        private readonly bool _allowInitialWallSeparation;
+        // Unity의 기본 형상 접촉 거리에는 형상 skin도 포함됩니다(Box 쌍은 약 0.02).
+        // 0.025 world unit 이내만 시작 접촉으로 취급하고 깊은 관통은 기존처럼 차단합니다.
+        private const float InitialWallSkin = 0.025f;
+        private const float ContactEpsilon = 0.000001f;
         private readonly ContactFilter2D _filter;
         private readonly Action<Entity> _onHit;
         private readonly HashSet<Entity> _hitEntities = new();
@@ -46,12 +51,13 @@ namespace NoWebGame.Movement.Travel
         }
 
         public TravelMotion(Rigidbody2D body, Collider2D collider, CastContext context, int speed,
-            bool penetrative, int walls, int enemies, Action<Entity> onHit)
+            bool penetrative, int walls, int enemies, Action<Entity> onHit, bool allowInitialWallSeparation = false)
         {
             if (!SpatialExecution.TryPrepare(context, out context, out var failure))
                 throw new ArgumentException("Unprepared travel: " + failure, nameof(context));
             _body = body; _collider = collider; _context = context; _speed = speed;
             _penetrative = penetrative; _walls = walls; _onHit = onHit;
+            _allowInitialWallSeparation = allowInitialWallSeparation;
             _targeting = TargetPolicy.From(context.Mech);
             var queryLayers = _targeting.IsRelative ? TargetPolicy.CandidateLayers : walls | enemies;
             _filter = new ContactFilter2D { useLayerMask = true, layerMask = queryLayers,
@@ -92,6 +98,7 @@ namespace NoWebGame.Movement.Travel
                 if (!other || other == _collider || other.attachedRigidbody == _body) continue;
                 if (IsWall(other))
                 {
+                    if (CanSeparateFromInitialWall(other, contact.Distance, delta)) continue;
                     delta = direction * Mathf.Clamp(contact.Distance, 0, distance);
                     _sweptExit = new TravelResult(ExitKind.Interrupted, ExitCause.WallBlocked, origin + delta);
                     break;
@@ -149,6 +156,29 @@ namespace NoWebGame.Movement.Travel
             if (_targeting.IsRelative && !_targeting.Allows(_context.Caster, _context.Target.Entity)) return null;
             return Interrupted(ExitCause.TargetNotHit);
         }
+
+        private bool CanSeparateFromInitialWall(Collider2D wall, float hitDistance, Vector2 delta)
+        {
+            // Projectile은 기본값 false로 기존 동작을 유지합니다. 전방의 양수 거리 충돌도 항상 유지합니다.
+            if (!_allowInitialWallSeparation || hitDistance > ContactEpsilon || delta == Vector2.zero)
+                return false;
+            // 하나의 분리 평면으로 안전성을 판단할 수 있는 볼록 기본 형상만 허용합니다.
+            // Polygon/Composite/Edge는 같은 Collider의 다른 부분을 통과할 수 있어 기존 차단을 유지합니다.
+            if (!IsConvexPrimitive(_collider) || !IsConvexPrimitive(wall)) return false;
+            var separation = _collider.Distance(wall);
+            if (!separation.isValid || float.IsNaN(separation.distance) || float.IsInfinity(separation.distance) ||
+                separation.distance < -InitialWallSkin || separation.distance > 0f ||
+                separation.normal.sqrMagnitude < .99f) return false;
+            // Cast의 시작 겹침 normal은 -direction일 수 있으므로 사용하지 않습니다.
+            // 겹침 상태의 Distance.normal * distance가 본체를 벽 밖으로 분리하는 방향입니다.
+            // 음수 distance에서 normal은 벽 안쪽 방향이므로 평행/이탈 이동만 허용합니다.
+            // 이 접촉만 건너뛰고 나머지 벽/Entity의 전체 sweep 판정은 계속합니다.
+            // 허용 오차는 방향 각도가 아니라 실제 이동량 기준으로 제한해 고속 이동에서 커지지 않게 합니다.
+            return Vector2.Dot(delta, separation.normal) <= ContactEpsilon;
+        }
+
+        private static bool IsConvexPrimitive(Collider2D collider) =>
+            collider is BoxCollider2D or CircleCollider2D or CapsuleCollider2D;
 
         private void ObserveTargetLoss()
         {

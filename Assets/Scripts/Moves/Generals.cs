@@ -1,13 +1,13 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Spatial;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Entities.Relations;
-using global::NoWebGame.Movement.Travel;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement.Travel;
 using System;
 using System.Collections.Generic;
 

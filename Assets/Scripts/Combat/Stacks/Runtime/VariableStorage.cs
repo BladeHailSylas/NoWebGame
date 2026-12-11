@@ -1,7 +1,7 @@
 using System;
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Moves;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
 using System.Collections.Generic;
 using System.Linq;
 

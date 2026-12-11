@@ -1,20 +1,20 @@
-using global::NoWebGame.Combat.Effects.Runtime;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Entities.Summon;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Moves.ObjectEntity;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Interaction;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Entities.Relations;
-using global::NoWebGame.Movement.Travel;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Entities.Core;
+using NoWebGame.Entities.Summon;
+using NoWebGame.Moves;
+using NoWebGame.Moves.ObjectEntity;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Interaction;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -37,7 +37,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
-using GameTime = global::NoWebGame.Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -330,7 +330,7 @@ namespace ExitLab
             Damage(caster.transform); Check(stats.Stats.Health == 10000, "Enemy receiver permission required");
             foreach (var name in new[] { "AllowEnemyDamage", "AllowNeutralDamage", "AllowOwnerDamage" })
             {
-                var def = ScriptableObject.CreateInstance<VariableDefinition>(); f.Owned.Add(def); def.name = name; def.displayName = name; def.exclusiveGroup = Array.Empty<global::NoWebGame.Combat.Stacks.Definitions.ExclusiveGroup>();
+                var def = ScriptableObject.CreateInstance<VariableDefinition>(); f.Owned.Add(def); def.name = name; def.displayName = name; def.exclusiveGroup = Array.Empty<ExclusiveGroup>();
                 storage.AddStorage(new StackKey(def), new VariableState(1, 0));
             }
             Damage(caster.transform); Check(stats.Stats.Health == 9900, "Enemy permission allows new damage");

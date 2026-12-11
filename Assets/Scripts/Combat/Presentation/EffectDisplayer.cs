@@ -1,5 +1,5 @@
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Casting;
 using System.Numerics;
 
 

@@ -1,8 +1,8 @@
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
 using System.Collections.Generic;
 
 using UnityEngine;

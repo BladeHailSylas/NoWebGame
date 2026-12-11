@@ -1,8 +1,8 @@
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Movement;
-using global::NoWebGame.Movement.Travel;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Movement;
+using NoWebGame.Movement.Travel;
 using System;
 using System.Collections.Generic;
 

@@ -1,8 +1,8 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Diagnostics.Runtime;
 
 
 

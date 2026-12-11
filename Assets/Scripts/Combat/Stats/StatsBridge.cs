@@ -1,8 +1,8 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Diagnostics.Runtime;
 
 
 
@@ -23,8 +23,10 @@ namespace NoWebGame.Combat.Stats
         public StatsBridge(Context context, BaseStatsContainer baseStats)
         {
             _context = context;
-            Stats = new StatsContainer(baseStats);
-            Stats.TraceOwner = context.Owner ? context.Owner.transform : null;
+            Stats = new StatsContainer(baseStats)
+            {
+                TraceOwner = context.Owner ? context.Owner.transform : null
+            };
             Stats.Died += () => _context.Attacker?.CancelPending("CasterDead");
         }
 
@@ -75,7 +77,7 @@ namespace NoWebGame.Combat.Stats
         }
 
         // Stack 전용 경로는 성공/복구 가능한 기여 기록을 그대로 전달합니다.
-        internal global::NoWebGame.Combat.Stats.StatsContainer.BuffChange PrepareBuffChange(global::NoWebGame.Combat.Stats.StatsContainer.BuffContribution previous,
+        internal StatsContainer.BuffChange PrepareBuffChange(StatsContainer.BuffContribution previous,
             EffectType type, byte value, int amount) => Stats.PrepareBuffChange(previous, type, value, amount);
 
         public void TryRemove(BuffData data)

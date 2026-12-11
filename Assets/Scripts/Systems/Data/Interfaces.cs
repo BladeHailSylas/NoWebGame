@@ -1,8 +1,8 @@
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Movement;
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Movement;
+using NoWebGame.Systems.Data;
 using System.Collections;
 using System.Collections.Generic;
 

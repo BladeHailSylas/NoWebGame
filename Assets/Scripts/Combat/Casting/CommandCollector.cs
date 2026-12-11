@@ -1,11 +1,11 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Presentation;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Presentation;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,7 +14,7 @@ using System.Linq;
 
 
 using UnityEngine;
-using Time = global::NoWebGame.Systems.Time.Time;
+using Time = NoWebGame.Systems.Time.Time;
 
 namespace NoWebGame.Combat.Casting
 {
@@ -109,7 +109,7 @@ namespace NoWebGame.Combat.Casting
             if (cmd.Commit != null) return Reject(cmd, "RootRequiresCommitAdmission");
             if (!_ready) return Reject(cmd, "CollectorUnavailable");
             if (!cmd.Caster || cmd.Mech == null) return Reject(cmd, "MissingCasterOrMechanism");
-            global::NoWebGame.Combat.Stacks.Runtime.StackManager.ConsumptionChange consumption = null;
+            StackManager.ConsumptionChange consumption = null;
             var added = false;
             try
             {

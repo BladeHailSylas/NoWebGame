@@ -1,5 +1,5 @@
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Combat.Stacks.Registry;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Combat.Stacks.Registry;
 using System.Collections.Generic;
 
 using UnityEngine;

@@ -1,4 +1,4 @@
-using global::NoWebGame.Moves;
+using NoWebGame.Moves;
 
 using UnityEngine;
 

@@ -1,13 +1,13 @@
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Spatial;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -127,6 +127,7 @@ namespace ExitLab
             try
             {
                 AccumulateAndConsume(); RetryAndExpiry(); Failures(); Reentry();
+                TriggerTwentyCycles().RequireDomainSuccess(); TriggerGuideRetry().RequireDomainSuccess();
                 Check(Errors.Count == 0, "no unexpected Unity errors: " + string.Join(";", Errors));
                 Debug.Log("StackTriggerChecks PASS " + Results.Count);
             }
@@ -137,6 +138,62 @@ namespace ExitLab
                 File.WriteAllLines(Path.GetFullPath(Path.Combine(Application.dataPath, "../../stack-s3-results.txt")), Results);
             }
         }
+        private static V1CheckEvidence TriggerTwentyCycles()
+        {
+            var result = new V1CheckEvidence("T07.Trigger20"); Fixture f = null;
+            try
+            {
+                f = new Fixture(); var p = new Probe(); var d = f.Def(p, duration: 300); d.name = "V1.Trigger"; var k = new StackKey(d, "A", f.Caster);
+                int expectedCalls = 0;
+                for (var cycle = 0; cycle < 20; cycle++)
+                for (var mode = 0; mode < 3; mode++)
+                {
+                    var tick = cycle * 2000L + mode * 500L; var label = cycle + "/" + mode;
+                    result.Check(f.Empty(k), label + " new cycle empty");
+                    if (mode == 0)
+                    {
+                        f.Apply(k, 1, tick, 1); f.Apply(k, 1, tick + 1, 1);
+                        result.Check(p.Calls.Count == expectedCalls && f.States[k].Amount == 2 && f.Payloads[k].Metadata == 2, label + " below threshold");
+                        f.Apply(k, 1, tick + 2, 1);
+                    }
+                    else f.Apply(k, mode == 1 ? 3 : 5, tick + 2, mode == 1 ? 3 : 5);
+                    expectedCalls++;
+                    result.Check(p.Calls.Count == expectedCalls && f.Empty(k) && p.Calls[p.Calls.Count - 1].Damage.Attack == (mode == 2 ? 5 : 3), label + " one execution and complete consumption", expectedCalls, p.Calls.Count);
+                    f.Apply(k, 1, tick + 3, 7); f.Manager.Tick(tick + 302);
+                    result.Check(p.Calls.Count == expectedCalls && f.States[k].Amount == 1 && f.Payloads[k].Metadata == 7, label + " next cycle is independent");
+                    f.Manager.Tick(tick + 303);
+                    result.Check(f.Empty(k) && f.Scheduler.GetAllEntries().Count == 0 && f.Stats.Stats.Mana == 100, label + " expiry cleans payload without root cost");
+                }
+                result.completed = true;
+            }
+            catch (Exception e) { result.Fail(e); }
+            finally { if (f != null) { result.Cleanup(f.Manager.Dispose); result.Cleanup(f.Dispose); } result.Finish(); }
+            return result;
+        }
+        private static V1CheckEvidence TriggerGuideRetry()
+        {
+            var result = new V1CheckEvidence("T08.TriggerRetry300"); Fixture f = null;
+            try
+            {
+                f = new Fixture(); var p = new Probe(); Spatial(p, BasePositionAnchor.InputTargetPosition);
+                var d = f.Def(p, duration: 300); d.name = "V1.Retry"; var k = new StackKey(d, "A", f.Caster);
+                f.Apply(k, 3, 0, 3); f.Manager.Tick(299);
+                result.Check(p.Calls.Count == 0 && f.States[k].Amount == 3 && f.Payloads[k].Metadata == 3, "failed preparation preserves quantity and payload");
+                p.ConfigureDestination(default); f.Manager.Tick(299);
+                result.Check(p.Calls.Count == 0, "fix alone does not retry");
+                f.Apply(k, 0, 299, 0);
+                result.Check(p.Calls.Count == 1 && f.Empty(k) && p.Calls[0].Damage.Attack == 3, "zero request retries once");
+                Spatial(p, BasePositionAnchor.InputTargetPosition); f.Apply(k, 3, 1000, 9); f.Manager.Tick(1299);
+                result.Check(f.Payloads[k].Metadata == 9, "payload remains before due");
+                f.Manager.Tick(1300); p.ConfigureDestination(default); f.Apply(k, 0, 1301);
+                result.Check(p.Calls.Count == 1 && f.Empty(k) && f.Scheduler.GetAllEntries().Count == 0, "expired payload cannot be retried");
+                result.completed = true;
+            }
+            catch (Exception e) { result.Fail(e); }
+            finally { if (f != null) { result.Cleanup(f.Manager.Dispose); result.Cleanup(f.Dispose); } result.Finish(); }
+            return result;
+        }
+
         private static void AccumulateAndConsume()
         {
             using var f = new Fixture(); var p = new Probe(); var d = f.Def(p); var k = new StackKey(d, "A", f.Caster);

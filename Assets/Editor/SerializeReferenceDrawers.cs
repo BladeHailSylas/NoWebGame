@@ -1,5 +1,5 @@
-using global::NoWebGame.Moves;
-using global::NoWebGame.Moves.ObjectEntity;
+using NoWebGame.Moves;
+using NoWebGame.Moves.ObjectEntity;
 
 
 using UnityEditor;

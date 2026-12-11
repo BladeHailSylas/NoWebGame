@@ -1,10 +1,10 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
 
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Entities.Relations;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Entities.Relations;
 
 
 using UnityEngine;

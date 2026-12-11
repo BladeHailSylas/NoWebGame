@@ -1,4 +1,4 @@
-using global::NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Combat.Stacks.Definitions;
 using System.Collections.Generic;
 
 

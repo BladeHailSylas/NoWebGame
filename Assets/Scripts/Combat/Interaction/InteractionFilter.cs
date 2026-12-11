@@ -1,11 +1,11 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Entities.Relations;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Entities.Relations;
 
 
 

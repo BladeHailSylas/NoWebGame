@@ -1,11 +1,11 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Movement;
-using global::NoWebGame.Movement.Travel;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Movement;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Data;
+using NoWebGame.Systems.Time;
 using System;
 
 

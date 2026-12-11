@@ -1,20 +1,20 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Moves.ObjectEntity;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Spatial;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Movement.Physics;
-using global::NoWebGame.Movement.Travel;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves.ObjectEntity;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Movement.Physics;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Data;
+using NoWebGame.Systems.Time;
 
 
 
 
 using UnityEngine;
-using GameTime = global::NoWebGame.Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace NoWebGame.Combat.Effects.Runtime
 {

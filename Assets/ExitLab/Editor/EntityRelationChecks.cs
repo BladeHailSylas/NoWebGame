@@ -1,5 +1,5 @@
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Entities.Relations;
+using NoWebGame.Entities.Core;
+using NoWebGame.Entities.Relations;
 using System;
 using System.Collections.Generic;
 using System.IO;

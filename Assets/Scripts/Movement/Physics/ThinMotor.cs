@@ -1,7 +1,7 @@
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Movement.Travel;
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Entities.Core;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Data;
 using System;
 
 

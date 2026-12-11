@@ -13,7 +13,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
         internal VariableConsumption(StackManager owner, StackKey key, int amount)
         { _owner = owner; Key = key; Amount = amount; }
         internal bool CanConsume => Consumed || (_owner != null && _owner.CanConsumeExact(Key, Amount));
-        internal global::NoWebGame.Combat.Stacks.Runtime.StackManager.ConsumptionChange Begin(long tick)
+        internal StackManager.ConsumptionChange Begin(long tick)
             => Consumed ? null : _owner.BeginConsumption(this, tick);
         internal void MarkConsumed() => Consumed = true;
     }

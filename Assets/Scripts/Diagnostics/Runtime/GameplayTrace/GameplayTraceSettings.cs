@@ -13,7 +13,7 @@ namespace NoWebGame.Diagnostics.Runtime.GameplayTrace
         public string sourceLabel="unknown";
         public string testId="T01", runId="1";
         [Tooltip("Snapshot에 포함할 Entity입니다. 수동 marker 때만 읽으며 매 프레임 순회하지 않습니다.")]
-        public NoWebGame.Entities.Core.Entity[] snapshotTargets=System.Array.Empty<NoWebGame.Entities.Core.Entity>();
+        public Entities.Core.Entity[] snapshotTargets=System.Array.Empty<Entities.Core.Entity>();
         [SerializeField,TextArea(3,12)] private string recordingStatus;
         [SerializeField] private string outputFile;
         private static GameplayTraceSettings _owner;

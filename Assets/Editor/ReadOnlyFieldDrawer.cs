@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-using global::NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Combat.Stacks.Definitions;
 
 using UnityEditor;
 using UnityEngine;

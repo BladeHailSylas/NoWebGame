@@ -1,7 +1,7 @@
-using global::NoWebGame.Combat.Effects.Runtime;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Movement.Travel;
+using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Movement.Travel;
 using System;
 using System.Collections.Generic;
 

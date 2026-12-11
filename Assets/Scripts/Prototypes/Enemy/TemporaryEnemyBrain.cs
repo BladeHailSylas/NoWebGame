@@ -1,11 +1,11 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Actions;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Entities.Relations;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Entities.Relations;
 using System;
 
 
@@ -18,6 +18,7 @@ namespace NoWebGame.Prototypes.Enemy
     /// <summary>경로 탐색 없이 매 N틱에 공격 또는 8방향 배회를 선택하는 검증용 AI입니다.</summary>
     public sealed class TemporaryEnemyBrain
     {
+        private const int AttackChancePercent = 75;
         private readonly Entity _caster;
         private readonly ActBridge _act;
         private readonly INewMechanism _attack;
@@ -57,7 +58,8 @@ namespace NoWebGame.Prototypes.Enemy
             var policy = TargetPolicy.From(_attack);
             var relations = policy.IsRelative ? (policy.IsValid ? policy.Relations : TargetRelationMask.None) : _relations;
             LastTarget = EntityAttackSelection.FindNearest(_caster, relations, _attack.MinRange, _attack.MaxRange);
-            if (LastTarget)
+            // 대상이 있는 판단 주기마다 추첨합니다. 기존 seed 기반 난수를 사용해 재현 가능성을 유지합니다.
+            if (LastTarget && _random.Next(100) < AttackChancePercent)
             {
                 Movement = Vector2.zero;
                 _act.ClearMovementInput();
@@ -81,7 +83,9 @@ namespace NoWebGame.Prototypes.Enemy
                     6 => new Vector2(-1, -1).normalized, _ => new Vector2(-1, 1).normalized
                 };
                 GameplayTraceHooks.Observe(TraceCategory.InputAI,default,"AIChoice",r=> {
-                    r.links.actorId=GameplayTraceHooks.Identity(_caster.transform);r.reason="NoTarget";
+                    r.links.actorId=GameplayTraceHooks.Identity(_caster.transform);
+                    r.links.targetId=LastTarget ? GameplayTraceHooks.Identity(LastTarget.transform) : null;
+                    r.reason=LastTarget ? "RandomMovement" : "NoTarget";
                     r.values=new[]{TraceValue.Text("decision","Wander"),TraceValue.Integer("decisionCount",DecisionCount),
                         GameplayTraceHooks.Position("movement",Movement,true),GameplayTraceHooks.Position("movement",Movement,false)};
                 });

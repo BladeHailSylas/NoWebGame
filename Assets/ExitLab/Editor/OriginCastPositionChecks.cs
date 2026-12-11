@@ -1,12 +1,12 @@
-using global::NoWebGame.Combat.Effects.Runtime;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Moves.ObjectEntity;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Movement.Travel;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves;
+using NoWebGame.Moves.ObjectEntity;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Data;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -20,7 +20,7 @@ using System.Reflection;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = global::NoWebGame.Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {

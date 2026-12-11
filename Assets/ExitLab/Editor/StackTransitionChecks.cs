@@ -1,16 +1,16 @@
-using global::NoWebGame.Characters;
-using global::NoWebGame.Combat.Definitions;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Actions;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Characters;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -31,7 +31,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = global::NoWebGame.Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -107,7 +107,7 @@ namespace ExitLab
                 Collector = services.AddComponent<CommandCollector>(); services.SetActive(true);
                 Collector.CommandEnqueued += Commands.Add;
                 Entity = Go("S1 actor").AddComponent<TemporaryAITarget>();
-                Context = new Context(Entity, Entity.gameObject, Entity.transform, resolver, Collector, null, new global::NoWebGame.Combat.Runtime.Logger("S1"));
+                Context = new Context(Entity, Entity.gameObject, Entity.transform, resolver, Collector, null, new NoWebGame.Combat.Runtime.Logger("S1"));
                 Context.RegisterScheduler(Scheduler);
                 Stats = new StatsBridge(Context, new BaseStatsContainer(100, 0, 100, 0, 100, 0, 0)); Context.RegisterStats(Stats);
                 Attacker = new Attacker(Context, Entity.transform, Bindings, Collector);
@@ -145,7 +145,7 @@ namespace ExitLab
             Application.logMessageReceived += Observe;
             try
             {
-                Transitions(); Ownership(); Failures(); Reentrancy(); Pending(); TriggerDirectContract();
+                Transitions(); CCOwnershipCycles().RequireDomainSuccess(); Ownership(); Failures(); Reentrancy(); Pending(); TriggerDirectContract();
                 Check(Errors.Count == 0, "no unexpected Unity errors: " + string.Join(";", Errors));
                 Debug.Log("StackTransitionChecks PASS " + Results.Count);
             }
@@ -160,6 +160,37 @@ namespace ExitLab
                 File.WriteAllLines(Path.GetFullPath(Path.Combine(Application.dataPath, "../../stack-s1-results.txt")), Results);
             }
         }
+        // 물리 명중은 V2에서 다룹니다. 여기서는 같은 관리자에서 실제 획득/해제를 20회 반복합니다.
+        private static V1CheckEvidence CCOwnershipCycles()
+        {
+            var result = new V1CheckEvidence("T06.CCOwnership20"); var fixtures = new List<Fixture>();
+            try
+            {
+                foreach (var type in new[] { EffectType.Rooted, EffectType.Suppressed, EffectType.Stunned, EffectType.Tumbled })
+                {
+                    var f = new Fixture(); fixtures.Add(f); var def = f.CC(type, 180); def.name = "V1." + type;
+                    var a = new StackKey(def, "CasterEnemy1"); var b = new StackKey(def, "CasterEnemy2");
+                    for (var cycle = 0; cycle < 20; cycle++)
+                    {
+                        var tick = cycle * 400L; var label = type + "/" + cycle;
+                        result.Check(f.Act.CanMove && f.Act.CanAttack && f.States.Count == 0, label + " clean start");
+                        for (var hit = 0; hit < 10; hit++) f.Manager.ApplyStack(a, 1, tick + hit);
+                        result.Check(f.MoveCount == (type == EffectType.Suppressed ? 0 : 1) && f.AttackCount == (type == EffectType.Rooted ? 0 : 1), label + " one contribution after ten requests");
+                        f.Manager.ApplyStack(b, 1, tick + 20); f.Manager.Tick(tick + 188);
+                        result.Check(f.States.ContainsKey(a) && f.States.ContainsKey(b), label + " before final-hit expiry");
+                        f.Manager.Tick(tick + 189);
+                        result.Check(!f.States.ContainsKey(a) && f.States.ContainsKey(b) && f.MoveCount == (type == EffectType.Suppressed ? 0 : 1) && f.AttackCount == (type == EffectType.Rooted ? 0 : 1), label + " independent first release");
+                        f.Manager.Tick(tick + 200); f.Manager.Tick(tick + 201);
+                        result.Check(f.States.Count == 0 && f.MoveCount == 0 && f.AttackCount == 0 && f.Scheduler.GetAllEntries().Count == 0, label + " all contributions and reservations released");
+                    }
+                }
+                result.completed = true;
+            }
+            catch (Exception e) { result.Fail(e); }
+            finally { foreach (var f in fixtures) { result.Cleanup(f.Manager.Dispose); result.Cleanup(f.Dispose); } result.Finish(); }
+            return result;
+        }
+
         private static void Transitions()
         {
             foreach (var type in new[] { EffectType.Rooted, EffectType.Suppressed, EffectType.Stunned, EffectType.Tumbled })

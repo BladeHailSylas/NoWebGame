@@ -1,4 +1,4 @@
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Diagnostics.Runtime;
 using UnityEngine;
 
 namespace NoWebGame.Diagnostics.Runtime

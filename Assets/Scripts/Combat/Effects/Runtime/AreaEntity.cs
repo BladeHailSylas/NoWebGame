@@ -1,16 +1,16 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Presentation;
-using global::NoWebGame.Combat.Targeting.Anchors;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Moves.ObjectEntity;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Spatial;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Presentation;
+using NoWebGame.Combat.Targeting.Anchors;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Moves.ObjectEntity;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Systems.Data;
+using NoWebGame.Systems.Time;
 using System.Collections.Generic;
 
 

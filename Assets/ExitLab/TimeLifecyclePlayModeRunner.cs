@@ -1,11 +1,11 @@
 #if UNITY_EDITOR
-using global::NoWebGame.Combat.Effects.Runtime;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Moves.ObjectEntity;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves;
+using NoWebGame.Moves.ObjectEntity;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -19,7 +19,7 @@ using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = global::NoWebGame.Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {

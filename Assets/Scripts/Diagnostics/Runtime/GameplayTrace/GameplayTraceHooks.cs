@@ -106,7 +106,7 @@ namespace NoWebGame.Diagnostics.Runtime.GameplayTrace
                     Position("position",position,true),Position("position",position,false),TraceValue.Boolean("publish",publish),TraceValue.Text("endKind",endKind)};
             });
         }
-        public static void Reservation(AttackTrace trace,object scheduler,object owner,NoWebGame.Systems.Time.DelayId id,string phase,string reason)
+        public static void Reservation(AttackTrace trace,object scheduler,object owner, Systems.Time.DelayId id,string phase,string reason)
         {
             Observe(TraceCategory.Time,trace,"ReservationChanged",r=> {
                 r.phase=phase;r.reason=reason;r.links.ownerId=Identity(owner);

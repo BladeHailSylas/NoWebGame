@@ -1,7 +1,7 @@
-using global::NoWebGame.Characters;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Targeting;
+using NoWebGame.Characters;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Targeting;
 using System.Collections.Generic;
 
 

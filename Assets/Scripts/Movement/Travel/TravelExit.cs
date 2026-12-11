@@ -1,7 +1,7 @@
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
 
-using global::NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Casting;
 using System;
 using System.Collections.Generic;
 

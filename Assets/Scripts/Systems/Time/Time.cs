@@ -1,4 +1,4 @@
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Diagnostics.Runtime;
 
 
 namespace NoWebGame.Systems.Time

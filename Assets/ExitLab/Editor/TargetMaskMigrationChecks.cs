@@ -1,7 +1,7 @@
-using global::NoWebGame.Combat.Definitions;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Entities.Relations;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves;
+using NoWebGame.Entities.Relations;
 using System;
 using System.Collections.Generic;
 using System.IO;

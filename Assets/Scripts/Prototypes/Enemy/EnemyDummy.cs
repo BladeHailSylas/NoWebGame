@@ -1,8 +1,8 @@
 // Enemy에 붙입니다. 아주 단순한 체력/넉백 처리 예시입니다.
 
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
 using System;
 using UnityEngine;
 

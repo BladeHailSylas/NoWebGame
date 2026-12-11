@@ -1,6 +1,6 @@
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Entities.Relations;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
 
 
 using UnityEditor;

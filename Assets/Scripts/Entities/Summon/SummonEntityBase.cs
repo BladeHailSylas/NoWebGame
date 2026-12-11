@@ -1,19 +1,19 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Characters;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Actions;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Interaction;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Movement;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Characters;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Interaction;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Movement;
+using NoWebGame.Systems.Time;
 using System.Collections.Generic;
 
 using JetBrains.Annotations;
@@ -28,8 +28,8 @@ using JetBrains.Annotations;
 
 
 using UnityEngine;
-using Logger = global::NoWebGame.Combat.Runtime.Logger;
-using Time = global::NoWebGame.Systems.Time;
+using Logger = NoWebGame.Combat.Runtime.Logger;
+using Time = NoWebGame.Systems.Time;
 
 namespace NoWebGame.Entities.Summon
 {

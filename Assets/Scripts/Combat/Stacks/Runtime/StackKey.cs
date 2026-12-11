@@ -1,5 +1,5 @@
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Systems.Time;
 using System;
 using JetBrains.Annotations;
 

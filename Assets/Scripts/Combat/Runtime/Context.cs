@@ -1,12 +1,12 @@
-using global::NoWebGame.Characters;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.UIs;
-using global::NoWebGame.Combat.Actions;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Characters;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Core;
+using NoWebGame.UIs;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Systems.Time;
 
 
 

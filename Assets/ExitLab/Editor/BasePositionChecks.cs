@@ -1,17 +1,17 @@
-using global::NoWebGame.Combat.Definitions;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Spatial;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Entities.Relations;
-using global::NoWebGame.Movement;
-using global::NoWebGame.Movement.Physics;
-using global::NoWebGame.Movement.Travel;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement;
+using NoWebGame.Movement.Physics;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -31,7 +31,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = global::NoWebGame.Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {

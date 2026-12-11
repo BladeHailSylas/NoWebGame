@@ -67,7 +67,7 @@ namespace NoWebGame.Diagnostics.Runtime
             var start = transform.position;
 
             // 2) 마우스 스크린좌표 → 월드좌표
-            var mouseWorld = _cam.ScreenToWorldPoint(global::UnityEngine.Input.mousePosition);
+            var mouseWorld = _cam.ScreenToWorldPoint(UnityEngine.Input.mousePosition);
             mouseWorld.z = start.z; // 2D 평면(z 고정) 정렬
 
             // 3) 최대 길이 적용

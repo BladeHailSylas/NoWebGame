@@ -1,9 +1,9 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Systems.Data;
 using System.Collections.Generic;
 
 
@@ -27,7 +27,7 @@ public partial class TargetResolver
                 return cursorResolver ? ResolveTowardsCursor(request) : new TargetResolveResult(default, request.CasterPos, false);
             if (request.Mode == TargetMode.TowardsEntity && Camera.main)
             {
-                var point = (Vector2)Camera.main.ScreenToWorldPoint(global::UnityEngine.Input.mousePosition);
+                var point = (Vector2)Camera.main.ScreenToWorldPoint(UnityEngine.Input.mousePosition);
                 return ResolveRelativeAt(request, point);
             }
             AttackLog.Write(request.Trace, "TargetRejected", "reason=UnsupportedModeOrMissingCamera");

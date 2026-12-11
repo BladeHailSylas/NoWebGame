@@ -1,14 +1,14 @@
-using global::NoWebGame.Characters;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Definitions;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Entities.Enemy;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Systems.Time;
-using global::NoWebGame.Entities.Relations;
+using NoWebGame.Characters;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Enemy;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Systems.Time;
+using NoWebGame.Entities.Relations;
 using System.Collections.Generic;
 
 

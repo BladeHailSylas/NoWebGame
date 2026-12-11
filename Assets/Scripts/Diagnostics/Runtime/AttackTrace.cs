@@ -1,6 +1,6 @@
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Entities.Core;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Systems.Time;
 
 using System.Threading;
 using UnityEngine;
@@ -41,7 +41,7 @@ namespace NoWebGame.Diagnostics.Runtime
         }
         public static void Hit(CastContext ctx, Collider2D collider, string result)
         {
-            var entity = collider ? collider.GetComponentInParent<global::NoWebGame.Entities.Core.Entity>(true) : null;
+            var entity = collider ? collider.GetComponentInParent<Entity>(true) : null;
             GameplayTrace.GameplayTraceHooks.Observe(GameplayTrace.TraceCategory.Mechanism, ctx.Trace, "EffectHit", r => {
                 r.links.targetId = GameplayTrace.GameplayTraceHooks.Identity(entity ? entity.transform : null);
                 r.values = new[]{ GameplayTrace.TraceValue.Text("result", result), GameplayTrace.TraceValue.Text("colliderId", GameplayTrace.GameplayTraceHooks.Identity(collider)),

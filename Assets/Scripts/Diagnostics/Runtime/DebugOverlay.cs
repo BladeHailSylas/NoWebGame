@@ -1,4 +1,4 @@
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Systems.Time;
 using System.Collections.Generic;
 
 using UnityEngine;

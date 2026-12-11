@@ -1,5 +1,5 @@
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Spatial;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Spatial;
 
 using UnityEditor;
 using UnityEngine;

@@ -1,16 +1,16 @@
-using global::NoWebGame.Characters;
-using global::NoWebGame.Combat.Definitions;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Entities.Relations;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Characters;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -33,7 +33,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = global::NoWebGame.Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -74,7 +74,7 @@ namespace ExitLab
                 if (!Application.isPlaying) Call(Collector, "OnEnable");
                 Collector.CommandEnqueued += Commands.Add;
                 Caster = Go("Commit caster").AddComponent<TemporaryAITarget>();
-                var context = new Context(Caster, Caster.gameObject, Caster.transform, resolver, Collector, null, new global::NoWebGame.Combat.Runtime.Logger("Commit test"));
+                var context = new Context(Caster, Caster.gameObject, Caster.transform, resolver, Collector, null, new NoWebGame.Combat.Runtime.Logger("Commit test"));
                 context.RegisterScheduler(Scheduler);
                 Stats = new StatsBridge(context, new BaseStatsContainer(100, 0, 100, 0, 1, 0, 0)); context.RegisterStats(Stats);
                 Storage = new VariableStorage();
@@ -139,7 +139,7 @@ namespace ExitLab
             Application.logMessageReceived += Observe;
             try
             {
-                PipelineBaseline(); ManaAndLocks(); Timing(); SwitchCosts(); FailureAndObservers(); Serialization();
+                RequestEvidenceMatrix().RequireDomainSuccess(); ReceiptEvidenceMatrix().RequireDomainSuccess(); FailureAndObservers(); Serialization();
                 Check(Errors.Count == 0, "no unexpected runtime errors: " + string.Join(";", Errors));
                 Debug.Log($"CastCommitChecks PASS {Results.Count}");
             }
@@ -154,6 +154,33 @@ namespace ExitLab
                 File.WriteAllLines(Path.GetFullPath(Path.Combine(Application.dataPath, "../../cast-commit-" + (Application.isPlaying ? "play" : "edit") + ".txt")), Results);
             }
         }
+        private static V1CheckEvidence RequestEvidenceMatrix()
+        {
+            var e = new V1CheckEvidence("T01.Requests"); int first = Results.Count;
+            try
+            {
+                PipelineBaseline(); ManaAndLocks(); Timing();
+                foreach (var label in Results.GetRange(first, Results.Count-first)) e.Check(true, label);
+                e.completed = true;
+            }
+            catch (Exception error) { e.Fail(error); }
+            finally { e.Finish(); }
+            return e;
+        }
+        private static V1CheckEvidence ReceiptEvidenceMatrix()
+        {
+            var e = new V1CheckEvidence("T09.Receipts"); int first = Results.Count;
+            try
+            {
+                SwitchCosts();
+                foreach (var label in Results.GetRange(first, Results.Count-first)) e.Check(true, label);
+                e.completed = true;
+            }
+            catch (Exception error) { e.Fail(error); }
+            finally { e.Finish(); }
+            return e;
+        }
+
         // P1: P0에서 재현한 빈 설정 예외를 정상 반환 기대값으로 전환합니다.
         // 입력 준비와 실행 요청 모두 자원을 변경하지 않아야 합니다.
         private static void PipelineBaseline()

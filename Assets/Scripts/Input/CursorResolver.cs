@@ -1,4 +1,4 @@
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Systems.Data;
 
 using UnityEngine;
 
@@ -43,7 +43,7 @@ namespace NoWebGame.Input
             fixedPos = default;
 
             // 1️⃣ 입력 좌표 가져오기
-            var screenPos = global::UnityEngine.Input.mousePosition;
+            var screenPos = UnityEngine.Input.mousePosition;
             if (mainCamera is null)
             {
                 if (debugLog) Debug.LogWarning("[CursorResolver] 카메라가 지정되지 않았습니다.");

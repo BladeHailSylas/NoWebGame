@@ -187,7 +187,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
                     TraceValue.Number("effectiveBefore",type==EffectType.DRBoost?before.DR:before.AP),TraceValue.Number("effectiveAfter",type==EffectType.DRBoost?after.DR:after.AP)};
             },state);
         }
-        private void ObserveSelection(StackKey key,VariableConsumption receipt,int amount,NoWebGame.Diagnostics.Runtime.AttackTrace cause)
+        private void ObserveSelection(StackKey key,VariableConsumption receipt,int amount, Diagnostics.Runtime.AttackTrace cause)
         {
             StackEvent(TraceCategory.VariableSwitch,"VariableSelected",key,new TraceRequestContext(cause,"VariableCapture"),_currentTick,r=> {
                 r.links.receiptId=GameplayTraceHooks.Identity(receipt);r.links.stateId=GameplayTraceHooks.Identity(GetTraceStateToken(key));
@@ -201,7 +201,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 r.values=new[]{TraceValue.Integer("requested",receipt.Amount),TraceValue.Boolean("consumed",receipt.Consumed)};
             });
         }
-        private void ObserveConsumption(VariableConsumption receipt,StackStatus before,int after,DelayId replacement,long tick,string phase,NoWebGame.Diagnostics.Runtime.AttackTrace cause)
+        private void ObserveConsumption(VariableConsumption receipt,StackStatus before,int after,DelayId replacement,long tick,string phase, Diagnostics.Runtime.AttackTrace cause)
         {
             var trace=new TraceRequestContext(cause,"Consumption");
             StackEvent(TraceCategory.VariableSwitch,"ConsumptionChanged",receipt.Key,trace,tick,r=> {
@@ -244,7 +244,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
             try{return TraceState(key,false).Token;}catch{TraceRecorder.Current?.ObservationFailed();return null;}
         }
         private void ObserveTrigger(StackKey key,TraceRequestContext trace,long tick,long attempt,string name,string phase,string reason,int amount,int payload,
-            NoWebGame.Diagnostics.Runtime.AttackTrace execution,object consumedState=null)
+            Diagnostics.Runtime.AttackTrace execution,object consumedState=null)
         {
             StackEvent(TraceCategory.Trigger,name,key,trace,tick,r=> {
                 r.phase=phase;r.reason=reason;r.links.stateId=GameplayTraceHooks.Identity(consumedState??GetTraceStateToken(key));

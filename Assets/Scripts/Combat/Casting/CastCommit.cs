@@ -1,6 +1,6 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Systems.Data;
+using NoWebGame.Systems.Time;
 using System;
 
 
@@ -24,10 +24,10 @@ namespace NoWebGame.Combat.Casting
         private Func<string> _validatePending;
         internal CastCommit(long tick, byte delay, Action releasePending)
         { CommitTick = tick; DueTick = checked(tick + delay); _releasePending = releasePending; }
-        internal global::NoWebGame.Diagnostics.Runtime.AttackTrace Trace;
+        internal Diagnostics.Runtime.AttackTrace Trace;
         internal int ManaBefore, ManaAfter;
         internal object Receipt;
-        internal NoWebGame.Combat.Stacks.Runtime.StackManager.ConsumptionChange ConsumptionObservation;
+        internal Stacks.Runtime.StackManager.ConsumptionChange ConsumptionObservation;
         internal DelayId CooldownId;
         internal bool CooldownBefore, CooldownAfter, PendingBefore, PendingAfter;
         internal bool ResourcesCaptured, RollbackCaptured;

@@ -1,11 +1,11 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Input;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Entities.Core;
+using NoWebGame.Input;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Systems.Data;
 
 
 
@@ -105,7 +105,7 @@ namespace NoWebGame.Combat.Targeting
         private TargetResolveResult ResolveTowardsEntity(TargetRequest req)
         {
             // 커서 위치에서 Collider 검색
-            var screenPos = global::UnityEngine.Input.mousePosition;
+            var screenPos = UnityEngine.Input.mousePosition;
             var worldPos = Camera.main.ScreenToWorldPoint(screenPos);
             worldPos.z = 0f;
             var hit = Physics2D.OverlapPoint(worldPos, req.TargetMask);

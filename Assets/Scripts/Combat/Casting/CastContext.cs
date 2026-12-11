@@ -1,8 +1,8 @@
-using global::NoWebGame.Moves;
+using NoWebGame.Moves;
 
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Movement.Travel;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Movement.Travel;
 
 using UnityEngine;
 

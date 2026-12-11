@@ -1,7 +1,7 @@
 #nullable enable
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Targeting;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Targeting;
 using System;
 
 
@@ -10,7 +10,7 @@ using UnityEngine;
 namespace NoWebGame.Combat.Mechanisms
 {
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Moves.Mechanisms", "Assembly-CSharp", "DetectMechanism")]
-    [System.Serializable]
+    [Serializable]
     public class DetectMechanism : NewMechanism, INewMechanism
     {
         public TargetMode requiredMode;

@@ -1,6 +1,6 @@
-using global::NoWebGame.Entities.Summon;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Casting;
+using NoWebGame.Entities.Summon;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Casting;
 using System.Collections.Generic;
 
 

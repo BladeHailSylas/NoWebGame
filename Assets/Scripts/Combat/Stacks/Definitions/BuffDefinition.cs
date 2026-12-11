@@ -1,4 +1,4 @@
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Systems.Data;
 
 using UnityEngine;
 

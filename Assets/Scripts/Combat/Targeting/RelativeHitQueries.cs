@@ -1,11 +1,11 @@
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Presentation;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Presentation;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
 
 
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Diagnostics.Runtime;
 using System;
 using System.Collections.Generic;
 

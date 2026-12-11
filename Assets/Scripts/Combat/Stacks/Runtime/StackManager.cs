@@ -1,11 +1,11 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Actions;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -353,7 +353,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 ConsumeVariable(key, sv.Amount, _currentTick);
         }
 
-        public SwitchVariable CaptureVariable(VariableDefinition definition,NoWebGame.Diagnostics.Runtime.AttackTrace cause=default)
+        public SwitchVariable CaptureVariable(VariableDefinition definition, Diagnostics.Runtime.AttackTrace cause=default)
         {
             if (_disposed) return default;
             if(!Storage.TrySelect(definition,out var key,out var value))return default;
@@ -426,7 +426,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
                 _finished = true; _tracePhase="discarded";
                 Observe(default);
             }
-            internal void Observe(NoWebGame.Diagnostics.Runtime.AttackTrace cause)
+            internal void Observe(Diagnostics.Runtime.AttackTrace cause)
             {
                 if(_traceEmitted)return;_traceEmitted=true;
                 _owner.ObserveConsumption(_receipt,_before,_after,_replacement,_capturedTick,_tracePhase,cause);

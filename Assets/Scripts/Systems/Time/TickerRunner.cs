@@ -1,5 +1,5 @@
-using GameTime = global::NoWebGame.Systems.Time.Time;
-using global::NoWebGame.Systems.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
+using NoWebGame.Systems.Time;
 using System.Collections;
 using UnityEngine;
 

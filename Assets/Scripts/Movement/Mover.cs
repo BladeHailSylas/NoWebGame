@@ -1,13 +1,13 @@
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Spatial;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Movement.Physics;
-using global::NoWebGame.Movement.Travel;
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Movement.Physics;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Data;
 using System.Collections.Generic;
 
 

@@ -1,6 +1,6 @@
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
 
 
 using UnityEngine;

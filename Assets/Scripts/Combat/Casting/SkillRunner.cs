@@ -1,8 +1,8 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Presentation;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Presentation;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
 
 
 

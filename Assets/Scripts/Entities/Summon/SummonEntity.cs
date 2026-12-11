@@ -1,9 +1,9 @@
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Targeting;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Targeting;
 using System.Collections.Generic;
 
 

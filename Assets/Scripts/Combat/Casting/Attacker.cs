@@ -1,14 +1,14 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Characters;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Diagnostics.Runtime;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Characters;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Systems.Data;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -335,7 +335,7 @@ namespace NoWebGame.Combat.Casting
             var hadLast = _lastCommitTick.TryGetValue(slot, out var previousLast);
             var hadCooldown = _onCooldown.TryGetValue(slot, out var previousCooldown);
             DelayId nextCooldown = default;
-            global::NoWebGame.Combat.Stacks.Runtime.StackManager.ConsumptionChange consumption = null;
+            StackManager.ConsumptionChange consumption = null;
             CastCommit commit = null;
             commit = new CastCommit(tick, prepared.Mech.DelayTicks, () =>
             {

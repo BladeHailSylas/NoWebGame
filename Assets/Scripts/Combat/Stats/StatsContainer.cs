@@ -1,7 +1,7 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Diagnostics.Runtime;
 using System;
 using System.Collections.Generic;
 
@@ -178,9 +178,10 @@ namespace NoWebGame.Combat.Stats
                 Health = (int)Math.Max(0, Health - remaining);
                 if (Health <= 0)
                 {
+                    string name = TraceOwner ? TraceOwner.name : "Unknown";
                     IsDead = true;
                     ObserveApplied();
-                    Debug.Log("Oof");
+                    Debug.Log($"{name}: I died");
                     // 비활성화나 다음 Tick을 기다리지 않고 대기 Cast를 무효화합니다.
                     Died?.Invoke();
                 }
@@ -226,6 +227,9 @@ namespace NoWebGame.Combat.Stats
             // regen every second-like rate
             Health = Math.Min(MaxHealth, Health + HealthRegen);
             Mana = Math.Min(MaxMana, Mana + ManaRegen);
+            //TODO: Regen은 OnInterval 이벤트에 등록하여 Tick마다 호출하지 않고, 일정 간격마다 호출되도록 변경하는 것이 좋습니다.
+            //OnInterval은 매 15틱마다 수행될 것이므로 계산 부하를 줄이고, 게임의 성능을 향상시킬 수 있습니다.
+            //실행 일관성도 확보 가능하므로, v0.3에서 필히 추가해야 할 사항입니다.
         }
 
         public double TotalDamageAmplitude()

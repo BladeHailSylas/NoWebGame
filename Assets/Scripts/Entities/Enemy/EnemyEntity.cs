@@ -1,42 +1,27 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
-using global::NoWebGame.Characters;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Stacks.Definitions;
-using global::NoWebGame.Entities.Core;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.UIs;
-using global::NoWebGame.Combat.Actions;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Interaction;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Stacks.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Entities.Relations;
-using global::NoWebGame.Movement;
-using global::NoWebGame.Prototypes.Enemy;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Characters;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.UIs;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Interaction;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement;
+using NoWebGame.Prototypes.Enemy;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-
-using JetBrains.Annotations;
-
-
-
-
-
-
-
-
-
-
-
-
 
 using UnityEngine;
-using Logger = global::NoWebGame.Combat.Runtime.Logger;
+using Logger = NoWebGame.Combat.Runtime.Logger;
 
 namespace NoWebGame.Entities.Enemy
 {
@@ -51,8 +36,8 @@ namespace NoWebGame.Entities.Enemy
     {
         [Header("Configuration")]
         [SerializeField] private CharacterSpec spec;
-        [SerializeField] [CanBeNull] private TargetResolver targetResolver;
-        [SerializeField] [CanBeNull] private CommandCollector commandCollector;
+        [SerializeField] private TargetResolver targetResolver;
+        [SerializeField] private CommandCollector commandCollector;
         [Header("Temporary AI (검증용, 기존 Enemy는 기본 비활성)")]
         [SerializeField] private bool temporaryAIEnabled;
         [SerializeField, Min(1)] private int decisionInterval = 60;
@@ -90,9 +75,8 @@ namespace NoWebGame.Entities.Enemy
         private void Start()
         {
             _logger = new Logger(gameObject.name);
-            targetResolver ??= GetComponent<TargetResolver>();
-            commandCollector ??= GetComponent<CommandCollector>();
-            if (!commandCollector) commandCollector = CommandCollector.Instance;
+            commandCollector = commandCollector != null ? commandCollector : CommandCollector.Instance;
+            targetResolver = targetResolver != null ? targetResolver : commandCollector.TryGetComponent<TargetResolver>(out var resolver) ? resolver : null;
 
             if (!ValidateDependencies())
             {
@@ -111,7 +95,7 @@ namespace NoWebGame.Entities.Enemy
                 spec.baseSpeed
             );
             _statsBridge = new StatsBridge(_context, baseStats);
-            _context.RegisterScheduler(global::NoWebGame.Systems.Time.Time.DelayScheduler);
+            _context.RegisterScheduler(Systems.Time.Time.DelayScheduler);
             _context.RegisterStats(_statsBridge);
             _stackManager = new StackManager(_context, new VariableStorage());
             _context.RegisterStackManager(_stackManager);
@@ -133,7 +117,7 @@ namespace NoWebGame.Entities.Enemy
         private bool ValidateDependencies()
         {
             if (!spec || !GetComponent<Rigidbody2D>() || !GetComponent<Collider2D>() ||
-                global::NoWebGame.Systems.Time.Time.Ticker == null || global::NoWebGame.Systems.Time.Time.DelayScheduler == null)
+                Systems.Time.Time.Ticker == null || Systems.Time.Time.DelayScheduler == null)
             {
                 _logger.Error("Enemy에는 CharacterSpec, Rigidbody2D, Collider2D와 먼저 활성화된 TickerRunner가 필요합니다.");
                 return false;
@@ -148,7 +132,7 @@ namespace NoWebGame.Entities.Enemy
             GameplayTraceHooks.Entity(this,"enabled");
             if (!_initialized || _subscribedTicker != null) return;
             _attacker?.Resume();
-            _subscribedTicker = global::NoWebGame.Systems.Time.Time.Ticker;
+            _subscribedTicker = Systems.Time.Time.Ticker;
             if (_subscribedTicker != null) _subscribedTicker.OnTick += TickHandler;
         }
 
@@ -316,7 +300,10 @@ namespace NoWebGame.Entities.Enemy
         }
         public void Die()
         {
-            Debug.Log("Oof");
+            //엔터티 내부의 사망 상태를 호출하는 메서드가 아니며, 외부에서 엔터티를 강제 비활성화하는 메서드입니다.
+            //실제 게임 로직에서 사망 상태를 처리하는 메서드는 StatsContainer의 Health가 0 이하로 떨어질 때 Combat 시스템에서 처리됩니다.
+            //만약 이후 게임 로직에서 이 메서드가 호출되는 경우, 이는 버그의 가능성을 의심해야 합니다. 즉사 로직은 아직 없습니다.
+            Debug.LogWarning($"{name}: Received external Die call; This is an illegal call unless you are having a test.");
             gameObject.SetActive(false);
         }
 

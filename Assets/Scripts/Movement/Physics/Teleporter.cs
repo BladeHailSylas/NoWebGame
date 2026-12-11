@@ -1,7 +1,7 @@
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Spatial;
-using global::NoWebGame.Movement;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Movement;
 using System;
 
 

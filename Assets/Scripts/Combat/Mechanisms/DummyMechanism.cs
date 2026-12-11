@@ -1,5 +1,5 @@
-using global::NoWebGame.Moves;
-using global::NoWebGame.Combat.Casting;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Casting;
 using System;
 using System.Collections.Generic;
 
@@ -9,7 +9,7 @@ using UnityEngine;
 namespace NoWebGame.Combat.Mechanisms
 {
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Moves.Mechanisms", "Assembly-CSharp", "DummyMechanism")]
-    [System.Serializable]
+    [Serializable]
     public class DummyMechanism : NewMechanism, INewMechanism
     {
         [SerializeReference] public List<MechanismData> onHit;

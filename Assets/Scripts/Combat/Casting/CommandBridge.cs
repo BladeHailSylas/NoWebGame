@@ -1,5 +1,5 @@
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Diagnostics.Runtime;
 
 
 using UnityEngine;

@@ -1,21 +1,21 @@
-using global::NoWebGame.Characters;
-using global::NoWebGame.Combat.Definitions;
-using global::NoWebGame.Combat.Effects.Runtime;
-using global::NoWebGame.Combat.Mechanisms;
-using global::NoWebGame.Entities.Enemy;
-using global::NoWebGame.Entities.Player;
-using global::NoWebGame.Entities.Summon;
-using global::NoWebGame.Moves;
-using global::NoWebGame.Systems.Data;
-using global::NoWebGame.Combat.Actions;
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Presentation;
-using global::NoWebGame.Combat.Runtime;
-using global::NoWebGame.Combat.Stats;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Movement;
-using global::NoWebGame.Movement.Travel;
-using global::NoWebGame.Systems.Time;
+using NoWebGame.Characters;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Entities.Enemy;
+using NoWebGame.Entities.Player;
+using NoWebGame.Entities.Summon;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Presentation;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Movement;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -34,7 +34,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = global::NoWebGame.Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -77,7 +77,7 @@ namespace ExitLab
             {
                 _fixture = fixture;
                 Owner = fixture.Go("Lifecycle actor").AddComponent<TemporaryAITarget>();
-                var context = new Context(Owner, Owner.gameObject, Owner.transform, fixture.Resolver, fixture.Collector, null, new global::NoWebGame.Combat.Runtime.Logger("Lifecycle"));
+                var context = new Context(Owner, Owner.gameObject, Owner.transform, fixture.Resolver, fixture.Collector, null, new NoWebGame.Combat.Runtime.Logger("Lifecycle"));
                 context.RegisterScheduler(fixture.Scheduler);
                 Stats = new StatsBridge(context, new BaseStatsContainer(100, 0, 100, 0, 1, 0, 0));
                 context.RegisterStats(Stats);
@@ -165,8 +165,7 @@ namespace ExitLab
             Application.logMessageReceived += Observe;
             try
             {
-                CrowdControl(); DeathAndSuspend(); CollectorLifetime(); Exceptions(); Reentrancy();
-                if (Application.isPlaying) { PlayerLifecycle(); EnemyAndSummonLifecycle(); ActiveAreaLifetime(); ActiveProjectileLifetime(); }
+                CancellationEvidence().RequireDomainSuccess();
                 Check(Errors.Count == 0, "no unexpected runtime errors: " + string.Join(";", Errors));
                 Debug.Log($"CastLifecycleChecks PASS {Results.Count}");
             }
@@ -181,6 +180,22 @@ namespace ExitLab
                 File.WriteAllLines(Path.GetFullPath(Path.Combine(Application.dataPath, "../../cast-lifecycle-" + (Application.isPlaying ? "play" : "edit") + ".txt")), Results);
             }
         }
+        private static V1CheckEvidence CancellationEvidence()
+        {
+            var e = new V1CheckEvidence(Application.isPlaying ? "T03.CancellationPlay" : "T03.CancellationEdit");
+            int first = Results.Count;
+            try
+            {
+                CrowdControl(); DeathAndSuspend(); CollectorLifetime(); Exceptions(); Reentrancy();
+                if (Application.isPlaying) { PlayerLifecycle(); EnemyAndSummonLifecycle(); ActiveAreaLifetime(); ActiveProjectileLifetime(); }
+                foreach (var label in Results.GetRange(first, Results.Count-first)) e.Check(true, label);
+                e.completed = true;
+            }
+            catch (Exception error) { e.Fail(error); }
+            finally { e.Finish(); }
+            return e;
+        }
+
         private static Probe ProbeFor(int delay = 0, int cd = 0)
         {
             var probe = new Probe(); JsonUtility.FromJsonOverwrite($"{{\"delayTicks\":{delay},\"cooldownTicks\":{cd}}}", probe); return probe;

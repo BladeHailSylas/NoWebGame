@@ -1,9 +1,9 @@
-using global::NoWebGame.Combat.Casting;
-using global::NoWebGame.Combat.Targeting;
-using global::NoWebGame.Entities.Relations;
-using global::NoWebGame.Movement;
-using global::NoWebGame.Movement.Travel;
-using global::NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Data;
 using System;
 using System.Collections.Generic;
 
@@ -93,7 +93,8 @@ namespace NoWebGame.Movement.Physics
         {
             return new TravelMotion(_rb, _col, contract.Context, contract.Speed, contract.Penetrative,
                 Policy.wallsMask, Policy.enemyMask,
-                entity => SkillUtils.ActivateChain(contract.OnHit, contract.Context, SkillTarget.ForEntity(entity), trigger: "OnHit"));
+                entity => SkillUtils.ActivateChain(contract.OnHit, contract.Context, SkillTarget.ForEntity(entity), trigger: "OnHit"),
+                allowInitialWallSeparation: true);
         }
         public TravelResult? MoveDash(TravelMotion travel)
         {
