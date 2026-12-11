@@ -39,9 +39,9 @@ MonoBehaviour:
             angleDegrees: 30
             distance: 0
         cooldownTicks: 180
-        delayTicks: 120
+        delayTicks: 15
         minRange: 0
-        maxRange: 18000
+        maxRange: 6000
         mask:
           serializedVersion: 2
           m_Bits: 128
@@ -124,6 +124,6 @@ MonoBehaviour:
         damageValue: 100
         defaultAPRatio: 0
         defaultAmplitude: 0
-        type: 4
+        type: 0
         onHit: []
         onExpire: []

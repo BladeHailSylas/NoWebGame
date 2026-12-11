@@ -47,7 +47,7 @@ MonoBehaviour:
           m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 4
-        preserveVariable: 0
+        preserveVariable: 1
         cases:
         - variable: {fileID: 11400000, guid: 3bc1f4c479528bb4b810e0b893a602e1, type: 2}
           followUp:

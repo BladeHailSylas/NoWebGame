@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: New Challenger
   m_EditorClassIdentifier: Assembly-CSharp::NoWebGame.Characters.CharacterSpec
   displayName: "\uAE40\uAE38\uAD90"
-  baseHp: 128000
+  baseHp: 128000000
   baseHpGen: 1000
   baseMana: 100
   baseManaGen: 6
-  baseAttack: 12100
+  baseAttack: 121
   baseDefense: 2000
   baseSpeed: 8000
   CharacterVariables:
