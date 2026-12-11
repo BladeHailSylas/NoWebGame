@@ -1,22 +1,35 @@
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Movement;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using Moves;
-using Moves.Mechanisms;
-using PlayerScripts.Acts;
-using PlayerScripts.Core;
-using PlayerScripts.Skills;
-using PlayerScripts.Stack;
-using PlayerScripts.Stats;
-using Systems.Stacks;
-using Systems.Data;
-using Systems.Stacks.Definition;
-using Systems.Time;
+
+
+
+
+
+
+
+
+
+
+
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -63,6 +76,8 @@ namespace ExitLab
             {
                 ClockChecks(); SchedulerChecks();
                 foreach (var start in new[] { 65534L, (long)int.MaxValue - 1 }) IntegrationChecks(start);
+                V1CheckEvidence.CheckFailureBoundaries();
+                Variable120Boundaries().RequireDomainSuccess();
                 Debug.Log($"TimeSystemChecks PASS {Results.Count}");
             }
             catch (Exception error) { Results.Add("FAIL " + error); throw; }
@@ -73,6 +88,47 @@ namespace ExitLab
                 DelayScheduler.Instance = oldSchedulerInstance;
                 File.WriteAllLines(Path.GetFullPath(Application.dataPath + "/../../phase1-time-tests.txt"), Results);
             }
+        }
+
+        private static V1CheckEvidence Variable120Boundaries()
+        {
+            var e = new V1CheckEvidence("T09.Variable120");
+            var go = new GameObject("V1 Variable owner");
+            var definition = ScriptableObject.CreateInstance<VariableDefinition>();
+            StackManager manager = null;
+            try
+            {
+                var actor = go.AddComponent<RelativeTargetTestEntity>();
+                var scheduler = new DelayScheduler(); var storage = new VariableStorage();
+                var context = new Context(actor, go, go.transform, null, null, null, null);
+                context.RegisterScheduler(scheduler); manager = new StackManager(context, storage);
+                definition.name = "V1.Variable120"; definition.isPeriodic = true;
+                definition.periodTick = 120; definition.maxStacks = 3;
+                definition.exclusiveGroup = Array.Empty<ExclusiveGroup>();
+                var key = new StackKey(definition);
+                int Amount() => storage.Has(definition) ? storage.GetVariable(definition).Amount : 0;
+                void At(long tick, int amount, int reservations)
+                {
+                    manager.Tick(tick);
+                    e.Check(Amount() == amount, "quantity at " + tick, amount, Amount());
+                    e.Check(scheduler.GetAllEntries().Count == reservations, "reservations at " + tick, reservations, scheduler.GetAllEntries().Count);
+                }
+                manager.ApplyStack(key, 1, 0);
+                At(119, 1, 1); At(120, 2, 1); At(121, 2, 1); At(239, 2, 1); At(240, 3, 0);
+                manager.ConsumeVariable(key, 0, 241); At(241, 3, 0);
+                manager.ConsumeVariable(key, 3, 300);
+                At(419, 0, 1); At(420, 1, 1);
+                manager.ApplyStack(key, 3, 421); At(421, 3, 0); At(541, 3, 0);
+                e.completed = true;
+            }
+            catch (Exception error) { e.Fail(error); }
+            finally
+            {
+                if (manager != null) e.Cleanup(manager.Dispose);
+                e.Cleanup(() => Object.DestroyImmediate(go));
+                e.Cleanup(() => Object.DestroyImmediate(definition)); e.Finish();
+            }
+            return e;
         }
 
         private static void ClockChecks()
@@ -141,9 +197,9 @@ namespace ExitLab
                 var storage = new VariableStorage(); var manager = new StackManager(context, storage);
                 finite.duration = 3; periodic.isPeriodic = true; periodic.periodTick = 2; periodic.maxStacks = 2;
                 permanent.duration = 65535;
-                finite.exclusiveGroup = Array.Empty<Systems.Stacks.ExclusiveGroups.ExclusiveGroup>();
-                periodic.exclusiveGroup = Array.Empty<Systems.Stacks.ExclusiveGroups.ExclusiveGroup>();
-                permanent.exclusiveGroup = Array.Empty<Systems.Stacks.ExclusiveGroups.ExclusiveGroup>();
+                finite.exclusiveGroup = Array.Empty<ExclusiveGroup>();
+                periodic.exclusiveGroup = Array.Empty<ExclusiveGroup>();
+                permanent.exclusiveGroup = Array.Empty<ExclusiveGroup>();
                 var finiteKey = new StackKey(finite); var periodicKey = new StackKey(periodic); var permanentKey = new StackKey(permanent);
                 manager.ApplyStack(finiteKey, 1, start); manager.ApplyStack(periodicKey, 1, start); manager.ApplyStack(permanentKey, 1, start);
                 manager.Tick(start + 2);

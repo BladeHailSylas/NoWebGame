@@ -1,26 +1,43 @@
+using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Entities.Core;
+using NoWebGame.Entities.Summon;
+using NoWebGame.Moves;
+using NoWebGame.Moves.ObjectEntity;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Interaction;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using Moves;
-using Moves.Mechanisms;
-using Moves.ObjectEntity;
-using PlayerScripts.Core;
-using PlayerScripts.Skills;
-using PlayerScripts.Stack;
-using PlayerScripts.Stats;
-using Systems.Data;
-using Systems.Stacks;
-using Systems.Stacks.Definition;
-using Systems.SubSystems;
-using Systems.Time;
+
+
+
+
+
+
+
+
+
+
+
+
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
-using GameTime = Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -313,7 +330,7 @@ namespace ExitLab
             Damage(caster.transform); Check(stats.Stats.Health == 10000, "Enemy receiver permission required");
             foreach (var name in new[] { "AllowEnemyDamage", "AllowNeutralDamage", "AllowOwnerDamage" })
             {
-                var def = ScriptableObject.CreateInstance<VariableDefinition>(); f.Owned.Add(def); def.name = name; def.displayName = name; def.exclusiveGroup = Array.Empty<Systems.Stacks.ExclusiveGroups.ExclusiveGroup>();
+                var def = ScriptableObject.CreateInstance<VariableDefinition>(); f.Owned.Add(def); def.name = name; def.displayName = name; def.exclusiveGroup = Array.Empty<ExclusiveGroup>();
                 storage.AddStorage(new StackKey(def), new VariableState(1, 0));
             }
             Damage(caster.transform); Check(stats.Stats.Health == 9900, "Enemy permission allows new damage");

@@ -1,26 +1,39 @@
+using NoWebGame.Characters;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
-using Characters;
-using Moves;
-using Moves.Mechanisms;
-using PlayerScripts.Acts;
-using PlayerScripts.Core;
-using PlayerScripts.Skills;
-using PlayerScripts.Stack;
-using PlayerScripts.Stats;
-using Systems.Data;
-using Systems.Stacks;
-using Systems.Stacks.Definition;
-using Systems.Time;
+
+
+
+
+
+
+
+
+
+
+
+
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -61,7 +74,7 @@ namespace ExitLab
                 if (!Application.isPlaying) Call(Collector, "OnEnable");
                 Collector.CommandEnqueued += Commands.Add;
                 Caster = Go("Commit caster").AddComponent<TemporaryAITarget>();
-                var context = new Context(Caster, Caster.gameObject, Caster.transform, resolver, Collector, null, new PlayerScripts.Core.Logger("Commit test"));
+                var context = new Context(Caster, Caster.gameObject, Caster.transform, resolver, Collector, null, new NoWebGame.Combat.Runtime.Logger("Commit test"));
                 context.RegisterScheduler(Scheduler);
                 Stats = new StatsBridge(context, new BaseStatsContainer(100, 0, 100, 0, 1, 0, 0)); context.RegisterStats(Stats);
                 Storage = new VariableStorage();
@@ -126,7 +139,7 @@ namespace ExitLab
             Application.logMessageReceived += Observe;
             try
             {
-                ManaAndLocks(); Timing(); SwitchCosts(); FailureAndObservers(); Serialization();
+                RequestEvidenceMatrix().RequireDomainSuccess(); ReceiptEvidenceMatrix().RequireDomainSuccess(); FailureAndObservers(); Serialization();
                 Check(Errors.Count == 0, "no unexpected runtime errors: " + string.Join(";", Errors));
                 Debug.Log($"CastCommitChecks PASS {Results.Count}");
             }
@@ -139,6 +152,79 @@ namespace ExitLab
                 typeof(Ticker).GetProperty("Instance").SetValue(null, oldTickerInstance); DelayScheduler.Instance = oldSchedulerInstance;
                 typeof(CommandCollector).GetProperty("Instance").SetValue(null, oldCollector);
                 File.WriteAllLines(Path.GetFullPath(Path.Combine(Application.dataPath, "../../cast-commit-" + (Application.isPlaying ? "play" : "edit") + ".txt")), Results);
+            }
+        }
+        private static V1CheckEvidence RequestEvidenceMatrix()
+        {
+            var e = new V1CheckEvidence("T01.Requests"); int first = Results.Count;
+            try
+            {
+                PipelineBaseline(); ManaAndLocks(); Timing();
+                foreach (var label in Results.GetRange(first, Results.Count-first)) e.Check(true, label);
+                e.completed = true;
+            }
+            catch (Exception error) { e.Fail(error); }
+            finally { e.Finish(); }
+            return e;
+        }
+        private static V1CheckEvidence ReceiptEvidenceMatrix()
+        {
+            var e = new V1CheckEvidence("T09.Receipts"); int first = Results.Count;
+            try
+            {
+                SwitchCosts();
+                foreach (var label in Results.GetRange(first, Results.Count-first)) e.Check(true, label);
+                e.completed = true;
+            }
+            catch (Exception error) { e.Fail(error); }
+            finally { e.Finish(); }
+            return e;
+        }
+
+        // P1: P0에서 재현한 빈 설정 예외를 정상 반환 기대값으로 전환합니다.
+        // 입력 준비와 실행 요청 모두 자원을 변경하지 않아야 합니다.
+        private static void PipelineBaseline()
+        {
+            using (var f = new Fixture())
+            {
+                f.Attacker.PrepareCast(SkillSlot.Attack, 0);
+                f.Cast(SkillSlot.Attack);
+                Check(f.Commands.Count == 0 && f.Stats.Stats.Mana == 100 && f.Scheduler.GetAllEntries().Count == 0,
+                    "P0 missing binding rejects without resources");
+            }
+            for (var missing = 0; missing < 3; missing++)
+            {
+                using var f = new Fixture();
+                var skill = f.Bind(MakeProbe(), 20);
+                if (missing == 0) f.Bindings[SkillSlot.Attack] = new SkillBinding();
+                else if (missing == 1) skill.mechanismData = null;
+                else skill.mechanismData.mechanism = null;
+                f.Attacker.PrepareCast(SkillSlot.Attack, 0);
+                Check(f.Commands.Count == 0 && f.Stats.Stats.Mana == 100 &&
+                    f.Scheduler.GetAllEntries().Count == 0 && !f.Attacker.IsPending(SkillSlot.Attack),
+                    $"P1 PrepareCast null configuration {missing} returns without resources");
+                f.Cast(SkillSlot.Attack);
+                Check(f.Commands.Count == 0 && f.Stats.Stats.Mana == 100 &&
+                    f.Scheduler.GetAllEntries().Count == 0 && !f.Attacker.IsPending(SkillSlot.Attack),
+                    $"P0 null configuration {missing} execution request rejects without resources");
+            }
+            using (var f = new Fixture())
+            {
+                var skill = f.Bind(MakeProbe(), 20);
+                skill.mechanismData.mode = TargetMode.TowardsEntity;
+                var prepared = false;
+                // 명시 대상 검증 콜백 중 취소해 준비 전/후 세대 검사의 차이를 검증합니다.
+                var target = new ExplicitAttackTarget(f.Caster, f.Caster, TargetRelationMask.Self, () =>
+                {
+                    prepared = true;
+                    f.Attacker.CancelPending("P0CancelDuringPreparation");
+                    return true;
+                });
+                f.Attacker.EnqueueCast(SkillSlot.Attack, target);
+                f.Attacker.Tick(f.Clock.TickCount, 0);
+                Check(prepared && f.Commands.Count == 0 && f.Stats.Stats.Mana == 100 &&
+                    f.Scheduler.GetAllEntries().Count == 0 && !f.Attacker.IsPending(SkillSlot.Attack),
+                    "P0 cancellation during target preparation rejects stale input before resources");
             }
         }
         private static Probe MakeProbe(int delay = 0, int cooldown = 0)

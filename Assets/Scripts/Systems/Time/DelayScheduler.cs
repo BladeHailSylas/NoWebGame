@@ -1,7 +1,8 @@
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using System;
 using System.Collections.Generic;
 
-namespace Systems.Time
+namespace NoWebGame.Systems.Time
 {
     /// <summary>같은 세션의 절대 Tick으로 예약·조회합니다. 실행을 담당하지 않는 시간 판정 모듈입니다.</summary>
     public sealed class DelayScheduler
@@ -33,8 +34,14 @@ namespace Systems.Time
         public void ModifyDelta(DelayId id, int deltaTick)
         {
             if (!_entries.TryGetValue(id, out var entry)) return;
+            var before=entry.DeltaTick;
             entry.DeltaTick = checked(entry.DeltaTick + deltaTick);
             _entries[id] = entry;
+            GameplayTraceHooks.Observe(TraceCategory.Time,default,"ReservationChanged",r=> {
+                r.phase="modified";r.values=new[]{TraceValue.Text("schedulerId",GameplayTraceHooks.Identity(this)),TraceValue.Text("reservationId",id.ToString()),
+                    TraceValue.Text("dueTick",entry.EndTick.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                    TraceValue.Text("deltaBefore",before.ToString(System.Globalization.CultureInfo.InvariantCulture)),TraceValue.Text("deltaAfter",entry.DeltaTick.ToString(System.Globalization.CultureInfo.InvariantCulture))};
+            });
         }
 
         public void Remove(DelayId id) => _entries.Remove(id);
@@ -54,6 +61,8 @@ namespace Systems.Time
             if (currentTick < 0) throw new ArgumentOutOfRangeException(nameof(currentTick));
             return delta > 0 && currentTick > long.MaxValue - delta ? long.MaxValue : currentTick + delta;
         }
+
+        internal int TraceReservationCount => _entries.Count;
 
         public Dictionary<DelayId, (long, long)> GetAllEntries()
         {

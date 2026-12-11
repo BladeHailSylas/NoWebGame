@@ -1,25 +1,40 @@
+using NoWebGame.Characters;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Entities.Enemy;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Prototypes.Enemy;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using Characters;
-using Moves;
-using Moves.Mechanisms;
-using PlayerScripts.Acts;
-using PlayerScripts.Core;
-using PlayerScripts.Skills;
-using PlayerScripts.Stack;
-using PlayerScripts.Stats;
-using Systems.Data;
-using Systems.Stacks.Definition;
-using Systems.SubSystems;
-using Systems.Time;
+
+
+
+
+
+
+
+
+
+
+
+
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
-using GameTime = Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -106,7 +121,18 @@ namespace ExitLab
                 Check(friend.HitCount == 0 && neutral.HitCount == 0 && unrelated.HitCount == 0 && unknown.HitCount == 0,
                     "same side and non-enemies not selected");
                 Step(57);
-                Check(commands.Count == 2 && enemy.AIDecisionCount == 2, "second decision at tick 120");
+                // seed777의 선택은 공격(65), 이동(80), 공격(40)입니다.
+                // 매 판단마다 공격을 요구하지 않고, 이동 중 공격 요청이 생기지 않는지도 확인합니다.
+                var targetMovement = new Vector2(-1, 1).normalized;
+                Check(commands.Count == 1 && enemy.AIDecisionCount == 2 && enemy.AITarget == near,
+                    "second decision retains target without an Attack request");
+                Check(enemy.AIMovement == targetMovement, "in-range random movement uses seeded direction");
+                Step(10);
+                Check(commands.Count == 1 && near.HitCount == 1 && enemy.AIMovement == targetMovement,
+                    "random movement persists without hidden attacks between decisions");
+                Step(50);
+                Check(commands.Count == 2 && enemy.AIDecisionCount == 3 && enemy.AIMovement == Vector2.zero,
+                    "next attack clears movement and queues exactly once");
 
                 // 이미 큐에 들어간 요청도 AI를 끄면 무효화되어야 합니다.
                 enemy.TemporaryAIEnabled = false;
@@ -117,17 +143,43 @@ namespace ExitLab
                 Check(commands.Count == 2, "reenable waits a fresh 60 ticks");
                 Step(1); Step(3);
                 Check(commands.Count == 3 && near.HitCount == 2, "reenable resumes without duplicate subscriptions");
+                Check(enemy.AIDecisionCount == 1, "reenable starts one fresh seeded decision cycle");
+                Step(57);
+                Check(commands.Count == 3 && enemy.AIMovement == targetMovement,
+                    "same seed and target history reproduce attack then movement");
 
                 // 같은 Attack을 다른 진영의 Caster로 실행합니다.
                 enemy.gameObject.layer = youLayer;
-                Step(57); Step(3);
+                enemy.ConfigureTemporaryAI(collector, seed: 777);
+                Step(60); Step(3);
                 Check(commands[3].Target.Matches(friend) && friend.HitCount == 1, "same Attack with You caster selects Foe");
+
+                // 고정 seed의 첫 값74/75로 경계를 검사합니다. 확률을 100%로 바꾸어 기존 검사를 통과시키지 않습니다.
+                foreach (var seed in new[] { 23, 46 })
+                {
+                    var expectedAttack = seed == 23;
+                    var requestsBefore = commands.Count;
+                    var hitsBefore = friend.HitCount;
+                    enemy.ConfigureTemporaryAI(collector, seed: seed);
+                    Step(60);
+                    Check(enemy.AIDecisionCount == 1 && enemy.AITarget == friend &&
+                        commands.Count == requestsBefore + (expectedAttack ? 1 : 0),
+                        $"75-percent boundary seed={seed}: correct request count and target");
+                    Check(expectedAttack ? enemy.AIMovement == Vector2.zero : Mathf.Abs(enemy.AIMovement.sqrMagnitude - 1) < .01f,
+                        $"75-percent boundary seed={seed}: movement matches decision");
+                    Step(3);
+                    Check(friend.HitCount == hitsBefore + (expectedAttack ? 1 : 0),
+                        $"75-percent boundary seed={seed}: actual delayed hit matches decision");
+                }
 
                 // 대상이 없는 기간에는 이동 입력을 유지합니다.
                 foreach (var target in new[] { near, far, friend, neutral, unrelated, unknown }) target.targetable = false;
-                Step(57);
+                var beforeWander = commands.Count;
+                enemy.ConfigureTemporaryAI(collector, seed: 777);
+                Step(60);
                 var direction = enemy.AIMovement;
-                Check(commands.Count == 4 && direction.sqrMagnitude > .99f && direction.sqrMagnitude < 1.01f, "no target chooses normalized direction");
+                Check(commands.Count == beforeWander && direction == new Vector2(1, -1).normalized,
+                    "no target uses first seeded direction without an attack roll or request");
                 Step(10);
                 Check(enemy.AIMovement == direction, "movement persists between decisions");
                 enemy.TemporaryAIEnabled = false;
@@ -208,7 +260,7 @@ namespace ExitLab
             var one = Target("input target 1", LayerMask.NameToLayer("You"), new Vector2(21, 0));
             var two = Target("input target 2", LayerMask.NameToLayer("You"), new Vector2(22, 0));
             var skill = Skill(); var spec = Spec(skill);
-            var context = new Context(caster, caster.gameObject, caster.transform, null, collector, spec, new PlayerScripts.Core.Logger("test"));
+            var context = new Context(caster, caster.gameObject, caster.transform, null, collector, spec, new NoWebGame.Combat.Runtime.Logger("test"));
             context.RegisterScheduler(GameTime.DelayScheduler);
             var stats = new StatsBridge(context, new BaseStatsContainer(100, 0, 0, 0, 100, 0, 0));
             context.RegisterStats(stats); context.RegisterVariableStorage(new VariableStorage());

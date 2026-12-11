@@ -1,11 +1,13 @@
+using NoWebGame.Entities.Enemy;
+using NoWebGame.Systems.Time;
 using System;
 using System.IO;
-using Systems.Data;
+
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {

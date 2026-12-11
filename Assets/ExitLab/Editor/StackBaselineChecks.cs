@@ -1,25 +1,41 @@
+using NoWebGame.Characters;
+using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Entities.Enemy;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using Characters;
-using Moves;
-using Moves.Mechanisms;
-using Moves.ObjectEntity;
-using PlayerScripts.Acts;
-using PlayerScripts.Core;
-using PlayerScripts.Skills;
-using PlayerScripts.Stack;
-using PlayerScripts.Stats;
-using Systems.Data;
-using Systems.Stacks;
-using Systems.Stacks.Definition;
-using Systems.Time;
+
+
+
+
+
+
+
+
+
+
+
+
+
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -169,12 +185,72 @@ namespace ExitLab
                 double Factor() => (double)typeof(StatsContainer).GetMethod("OwnedPercentageFactor", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(ls, new object[] { type });
                 Check(list.Count == 0 && Math.Abs(Factor() - 0.8) < 1e-12, type + " owned aggregate 20 percent; no duplicate legacy entries");
                 if (type == EffectType.DRBoost)
-                    Defect("DR-separate-truncation", ls.TotalDamageReduction().ToString(), "0.8 before unrelated rounding policy", ls.TotalDamageReduction() == 0);
+                    Check(Math.Abs(ls.TotalDamageReduction() - 0.8) < 1e-12, "DR truncation fixed: aggregate 20 percent leaves factor 0.8");
                 listManager.Tick(3);
                 Check(list.Count == 0 && Factor() == 1, "R03-" + type + "-release fixed: no remaining contribution");
             }
         }
         private static Dictionary<StackKey, StackStatus> States(StackManager manager) => (Dictionary<StackKey, StackStatus>)Get(manager, "_stackStorage");
+        // V2 E1: 원래 Collider/Chain Fixture를 재사용하며 자연 프레임 검사는 별도로 수행합니다.
+        internal static V1CheckEvidence ProjectileCCMatrix(EffectType type)
+        {
+            var e = new V1CheckEvidence("V2.Projectile." + type); Fixture f = null;
+            var clock = GameTime.Ticker; var scheduler = GameTime.DelayScheduler;
+            var collector = CommandCollector.Instance; var physics = Physics2D.simulationMode;
+            try
+            {
+                Physics2D.simulationMode = SimulationMode2D.Script; f = new Fixture();
+                var a = f.Enemy("CasterEnemy1", Vector2.zero); var b = f.Enemy("CasterEnemy2", new Vector2(0,-2));
+                var target = f.Enemy("DummyEnemy", new Vector2(2,0));
+                var manager = (StackManager)Get(target,"_stackManager"); var act = (ActBridge)Get(target,"_actBridge");
+                var cc = f.Def<CCDefinition>(); cc.name="V2."+type; cc.Type=type; cc.duration=180; cc.maxStacks=100;
+                var sm = new StackMechanism { stack=cc, amount=1 };
+                sm.ConfigureRelativeTargets(TargetRelationMask.Neutral);
+                var ka=new StackKey(cc,a.name,a.transform); var kb=new StackKey(cc,b.name,b.transform);
+                int totalHits=0;
+                long Fire(EnemyEntity source, StackKey key, int expected)
+                {
+                    var go=f.Go("V2 projectile");go.transform.position=source.transform.position;
+                    go.AddComponent<Rigidbody2D>().bodyType=RigidbodyType2D.Kinematic;go.AddComponent<CircleCollider2D>().radius=.1f;
+                    var p=go.AddComponent<ProjectileEntity>();
+                    var m=new ProjectileMechanism {speed=120,lifeTick=30,callbackMode=ExitCallbackMode.Classified,
+                        onHit=new List<MechanismData>{new(){mechanism=sm,mode=TargetMode.TowardsEntity}}};
+                    m.ConfigureRelativeTargets(TargetRelationMask.Neutral);
+                    // 다른 시전자와 겹치지 않는 배치에서 실제 대상 Collider까지 이동합니다.
+                    p.Init(new CastContext(m,source.transform,SkillTarget.ForEntity(target),default));
+                    for(int i=0;i<20 && p.UniqueHitCount==0;i++){Physics2D.SyncTransforms();f.Step(1);Physics2D.Simulate(1f/60);p.AfterPhysics();}
+                    e.Check(p.UniqueHitCount==1,"unique collider hit",1,p.UniqueHitCount);totalHits++;
+                    for(int i=0;i<5 && (!States(manager).ContainsKey(key)||States(manager)[key].Amount!=expected);i++)f.Step(1);
+                    e.Check(States(manager).ContainsKey(key)&&States(manager)[key].Amount==expected,"hit reaches exact StackKey",expected,States(manager).ContainsKey(key)?States(manager)[key].Amount:-1);
+                    e.Check(f.Scheduler.GetRemaining(States(manager)[key].DelayId,f.Clock.TickCount)==180,"refresh due is application tick plus180");
+                    var applied=f.Clock.TickCount;if(go)Object.DestroyImmediate(go);return applied;
+                }
+                for(int cycle=0;cycle<20;cycle++)
+                {
+                    e.Check(States(manager).Count==0 && act.CanMove && act.CanAttack,"cycle starts without CC residue");
+                    long lastA=0;for(int hit=1;hit<=10;hit++)lastA=Fire(a,ka,hit);
+                    e.Check((int)Get(act,"_immovableCount")== (type==EffectType.Suppressed?0:1) && (int)Get(act,"_innoxiousCount")== (type==EffectType.Rooted?0:1),"ten same-Key hits contribute once");
+                    f.Step(10);var lastB=Fire(b,kb,1);
+                    f.Step((int)(lastA+179-f.Clock.TickCount));e.Check(States(manager).ContainsKey(ka)&&States(manager).ContainsKey(kb),"both live before A due");
+                    f.Step(1);e.Check(!States(manager).ContainsKey(ka)&&States(manager).ContainsKey(kb),"A expires independently at due");
+                    e.Check(act.CanMove==(type==EffectType.Suppressed)&&act.CanAttack==(type==EffectType.Rooted),"B preserves its restriction");
+                    f.Step((int)(lastB+180-f.Clock.TickCount));
+                    e.Check(States(manager).Count==0&&act.CanMove&&act.CanAttack&&f.Scheduler.GetAllEntries().Count==0,"both ended, counters and reservations restored");
+                }
+                e.Check(totalHits==220&&f.StackCommands==220,"twenty cycles x eleven actual hit chains",220,f.StackCommands);e.completed=true;
+            }
+            catch(Exception error){e.Fail(error);}
+            finally
+            {
+                if(f!=null)e.Cleanup(f.Dispose);
+                e.Cleanup(()=>Physics2D.simulationMode=physics);
+                e.Cleanup(()=>typeof(GameTime).GetProperty("Ticker").SetValue(null,clock));
+                e.Cleanup(()=>typeof(GameTime).GetProperty("DelayScheduler").SetValue(null,scheduler));
+                e.Cleanup(()=>typeof(CommandCollector).GetProperty("Instance").SetValue(null,collector));e.Finish();
+            }
+            return e;
+        }
+
         private static void ProjectileCC()
         {
             using var f = new Fixture();

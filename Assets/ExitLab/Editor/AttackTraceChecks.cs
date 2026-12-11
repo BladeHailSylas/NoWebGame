@@ -1,11 +1,23 @@
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Interaction;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement.Travel;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Moves;
-using Moves.Mechanisms;
-using PlayerScripts.Skills;
-using PlayerScripts.Stats;
-using Systems.Data;
+
+
+
+
+
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -55,11 +67,11 @@ namespace ExitLab
                 stats.ReduceStat(ReduceType.Health, new DamageData(DamageType.Fixed, 100, 100, trace: effect.Damage()));
                 Check(stats.Health == 900 && stats.Shield == 50 && lines.Exists(x => x.Contains("shield=150->50") && x.Contains("healthDelta=0")), "shield absorbs without HP loss");
                 var victim = go.AddComponent<TemporaryAITarget>();
-                var context = new PlayerScripts.Core.Context(victim, go, go.transform, null, null, null, null);
+                var context = new Context(victim, go, go.transform, null, null, null, null);
                 var bridge = new StatsBridge(context, new BaseStatsContainer(1000, 0, 0, 0, 100, 0, 0));
-                var storage = new PlayerScripts.Stack.VariableStorage();
-                var stack = new PlayerScripts.Stack.StackManager(context, storage);
-                var policy = new PlayerScripts.Core.InteractionFilter(victim, bridge, stack);
+                var storage = new VariableStorage();
+                var stack = new StackManager(context, storage);
+                var policy = new InteractionFilter(victim, bridge, stack);
                 policy.FilterDamage(new DamageData(DamageType.Fixed, 100, 100, trace: effect.Damage()));
                 Check(bridge.Stats.Health == 1000 && lines.Exists(x => x.Contains("reason=DamagePolicyDenied")), "missing neutral permission denies damage");
                 policy.FilterDamage(new DamageData(DamageType.Fixed, 100, 100, attacker: go.transform, trace: effect.Damage()));

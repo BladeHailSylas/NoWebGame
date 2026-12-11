@@ -1,24 +1,40 @@
 #if UNITY_EDITOR
+using NoWebGame.Characters;
+using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Entities.Core;
+using NoWebGame.Entities.Player;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Movement;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Time;
+using NoWebGame.Systems.Data;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using Characters;
-using PlayerScripts.Core;
+
+
 using UnityEngine.SceneManagement;
-using Moves;
-using Moves.Mechanisms;
-using Moves.ObjectEntity;
-using PlayerScripts.Skills;
-using PlayerScripts.Acts;
-using Systems.Data;
-using Systems.SubSystems;
-using Systems.Time;
+
+
+
+
+
+
+
+
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
-using GameTime = Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -42,10 +58,12 @@ namespace ExitLab
                 GameTime.DelayScheduler = new DelayScheduler();
                 ManualActorChecks(false);
                 ManualActorChecks(true);
+                DashWallContactChecks();
                 LifecycleChecks();
                 ChainChecks();
                 PrefabExecutionCheck();
                 PlayerIntegrationCheck();
+                PaidDashWallChecks();
                 Check(_errors.Count == 0, "no runtime errors: " + string.Join(" | ", _errors));
                 success = true;
             }
@@ -68,6 +86,76 @@ namespace ExitLab
             Application.logMessageReceived -= OnLog;
             yield return null;
             EditorApplication.Exit(success ? 0 : 1);
+        }
+
+        private void DashWallContactChecks()
+        {
+            // 거리0의 초기 접촉과 전방 장애물을 구분합니다. 같은 조건의 Projectile 계약도 고정합니다.
+            foreach (var shape in new[] { "circle", "box", "capsule" })
+            foreach (float wallX in new[] { .55f, .549f })
+            foreach (var direction in new[] { Vector2.left, Vector2.up, new Vector2(-1, 1).normalized, Vector2.right })
+            using (var f = new Fixture(true))
+            {
+                f.Wall(wallX); f.Start(SkillTarget.At(direction), 60, shape: shape);
+                var shapeCollider = f.Body.GetComponent<Collider2D>();
+                foreach (var wall in Object.FindObjectsByType<BoxCollider2D>(FindObjectsSortMode.None))
+                {
+                    if (wall.gameObject.layer != 3) continue;
+                    var d = shapeCollider.Distance(wall);
+                    _results.Add($"CONTACT shape={shape} x={wallX} direction={direction} valid={d.isValid} overlap={d.isOverlapped} distance={d.distance:R} normal={d.normal} pointA={d.pointA} pointB={d.pointB}");
+                }
+                f.Step(); f.Drain();
+                bool intoWall = direction.x > 0;
+                Check(f.Result?.Cause == (intoWall ? ExitCause.WallBlocked : ExitCause.PositionReached),
+                    $"initial wall {shape} x={wallX} direction={direction} cause={f.Result?.Cause}");
+                Check(intoWall ? f.Body.position.x <= .001f : Vector2.Distance(f.Body.position, direction) < .002f,
+                    "initial contact movement is correct without crossing the wall");
+                Check(!f.Mover.IsDashing && !f.Mover.PreventingActivation && f.ExitRegistrations == 1 &&
+                    f.Completed == (intoWall ? 0 : 1) && f.Interrupted == (intoWall ? 1 : 0),
+                    "initial contact releases movement/activation and publishes exactly one classified exit");
+            }
+            using (var f = new Fixture(true))
+            {
+                f.Wall(.50f); f.Start(SkillTarget.At(Vector2.left), 60); f.Step(); f.Drain();
+                Check(f.Result?.Cause == ExitCause.WallBlocked && f.Body.position == Vector2.zero,
+                    "deep starting overlap remains conservatively blocked");
+            }
+            foreach (var direction in new[] { Vector2.left, Vector2.right })
+            using (var f = new Fixture(true))
+            {
+                f.Wall(.561f); f.Start(SkillTarget.At(direction), 60); f.Step(); f.Drain();
+                Check(f.Result?.Cause == (direction.x > 0 ? ExitCause.WallBlocked : ExitCause.PositionReached),
+                    "positive separation keeps forward wall blocking and permits moving away");
+                Check(direction.x < 0 || f.Body.position.x < .02f, "positive-gap sweep does not tunnel through the wall");
+            }
+            foreach (bool intoCorner in new[] { false, true })
+            using (var f = new Fixture(true))
+            {
+                f.Wall(.549f); f.Wall(0, .549f, 90);
+                var direction = intoCorner ? Vector2.up : new Vector2(-1, -1).normalized;
+                f.Start(SkillTarget.At(direction), 60); f.Step(); f.Drain();
+                Check(f.Result?.Cause == (intoCorner ? ExitCause.WallBlocked : ExitCause.PositionReached),
+                    "all initial corner walls must permit separation, not just the first wall");
+            }
+            using (var f = new Fixture(true))
+            {
+                f.Wall(.549f); f.Wall(-1); f.Start(SkillTarget.At(new Vector2(-2, 0)), 180); f.Step(); f.Drain();
+                Check(f.Result?.Cause == ExitCause.WallBlocked && f.Body.position.x > -1,
+                    "escaping one wall still stops at another wall in the same high-speed sweep");
+            }
+            using (var f = new Fixture(false))
+            {
+                f.Wall(.149f); f.Start(SkillTarget.At(Vector2.left), 60); f.Step(); f.Drain();
+                Check(f.Result?.Cause == ExitCause.WallBlocked && f.Body.position == Vector2.zero,
+                    "Projectile starting overlap retains the original immediate wall interruption");
+            }
+            foreach (var direction in new[] { new Vector2(-1, -1).normalized, new Vector2(-1, 1).normalized })
+            using (var f = new Fixture(true))
+            {
+                var n = new Vector2(1, 1).normalized;
+                f.Wall(n.x * .549f, n.y * .549f, 45); f.Start(SkillTarget.At(direction), 60); f.Step(); f.Drain();
+                Check(f.Result?.Cause == ExitCause.PositionReached, "rotated convex wall allows outward and tangent motion");
+            }
         }
 
         private void ManualActorChecks(bool dash)
@@ -322,6 +410,63 @@ namespace ExitLab
             }
         }
 
+        private void PaidDashWallChecks()
+        {
+            // 실제 Player의 유료 지연 Cast를 사용하여 물리 수정이 Mana/CD/Pending 계약을 건드리지 않는지 확인합니다.
+            foreach (bool intoWall in new[] { false, true })
+            {
+                var go = new GameObject("paid wall Dash Player"); go.SetActive(false);
+                var wall = new GameObject("paid Dash wall"); wall.layer = 3; wall.transform.position = new Vector2(.549f, 0);
+                wall.AddComponent<BoxCollider2D>().size = new Vector2(.1f, 3);
+                var spec = ScriptableObject.CreateInstance<CharacterSpec>();
+                var skill = ScriptableObject.CreateInstance<SkillData>();
+                try
+                {
+                    var exits = 0;
+                    var mech = new DashMechanism { durationTicks = 120, speed = 60, preventActivation = true,
+                        callbackMode = ExitCallbackMode.Classified,
+                        onCompleted = new() { new() { mechanism = new Marker { action = _ => exits++ } } },
+                        onInterrupted = new() { new() { mechanism = new Marker { action = _ => exits++ } } } };
+                    typeof(NewMechanism).GetField("delayTicks", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(mech, (byte)2);
+                    typeof(NewMechanism).GetField("cooldownTicks", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(mech, (short)30);
+                    mech.ConfigureDestination(new DestinationSettings { mode = DestinationMode.BasePosition,
+                        position = new BasePositionData { anchor = BasePositionAnchor.CasterPosition, distance = 1, angleDegrees = intoWall ? 0 : 180 } });
+                    skill.ManaCost = 10; skill.mechanismData = new MechanismData { mechanism = mech, mode = TargetMode.TowardsSelf };
+                    spec.baseHp = 100; spec.baseMana = 100; spec.baseSpeed = 1000; spec.CharacterVariables = new();
+                    spec.skill1 = new SkillBinding { skillData = skill };
+                    go.AddComponent<Rigidbody2D>(); go.AddComponent<CircleCollider2D>().isTrigger = true;
+                    go.AddComponent<TargetResolver>(); go.AddComponent<CommandCollector>();
+                    var player = go.AddComponent<PlayerEntity>(); player.InstallSpec(spec); go.SetActive(true);
+                    object Read(string field) => typeof(PlayerEntity).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player);
+                    var mover = (Mover)Read("_mover"); var attacker = (Attacker)Read("_attacker");
+                    var stats = (StatsBridge)Read("_statsBridge"); var act = (ActBridge)Read("_actBridge");
+                    void Step(int count)
+                    {
+                        for (int i = 0; i < count; i++)
+                        {
+                            GameTime.Ticker.Step(); Physics2D.SyncTransforms(); Physics2D.Simulate(1f / 60);
+                            TravelPhysicsObserver.NotifyManualSimulationCompleted();
+                        }
+                    }
+                    Physics2D.SyncTransforms(); attacker.EnqueueCast(SkillSlot.Skill1); Step(10);
+                    Check(mover.LastDashResult?.Cause == (intoWall ? ExitCause.WallBlocked : ExitCause.DestinationReached),
+                        "paid delayed Player Dash reaches expected contact result");
+                    Check(stats.Stats.Mana == 90 && exits == 1 && !mover.IsDashing && !mover.PreventingActivation && act.CanMove && act.CanAttack,
+                        "paid wall Dash spends once without refund and restores activation");
+                    var pending = (System.Collections.IDictionary)typeof(Attacker).GetField("_pending", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(attacker);
+                    Check(pending.Count == 0, "paid Dash leaves no root Pending");
+                    attacker.EnqueueCast(SkillSlot.Skill1); Step(3);
+                    Check(stats.Stats.Mana == 90 && exits == 1, "wall completion does not reset CD or charge rejected reuse");
+                    Step(30); attacker.EnqueueCast(SkillSlot.Skill1); Step(10);
+                    Check(stats.Stats.Mana == 80 && exits == 2 && pending.Count == 0, "paid Dash can be reused after CD with one new cost and exit");
+                    var position = go.GetComponent<Rigidbody2D>().position;
+                    act.SetMovementInput(Vector2.left); Step(5); act.ClearMovementInput();
+                    Check(go.GetComponent<Rigidbody2D>().position.x < position.x, "ordinary movement resumes after wall Dash");
+                }
+                finally { Object.DestroyImmediate(go); Object.DestroyImmediate(wall); Object.DestroyImmediate(skill); Object.DestroyImmediate(spec); }
+            }
+        }
+
         private void PlayerIntegrationCheck()
         {
             var go = new GameObject("synthetic Player"); go.SetActive(false);
@@ -391,6 +536,20 @@ namespace ExitLab
             var service = new GameObject("Production Ticker"); service.AddComponent<TickerRunner>();
             try
             {
+                foreach (var direction in new[] { Vector2.left, Vector2.up, Vector2.right })
+                using (var f = new Fixture(true))
+                {
+                    f.Wall(.549f); f.Start(SkillTarget.At(direction), 6, solid: true);
+                    var deadline = UnityEngine.Time.realtimeSinceStartup + 5;
+                    while (!f.Result.HasValue && UnityEngine.Time.realtimeSinceStartup < deadline) yield return null;
+                    bool intoWall = direction.x > 0;
+                    Check(f.Result?.Cause == (intoWall ? ExitCause.WallBlocked : ExitCause.PositionReached),
+                        $"natural FixedUpdate solid Dash wall direction={direction} cause={f.Result?.Cause}");
+                    var tick = GameTime.Ticker.TickCount;
+                    while (GameTime.Ticker.TickCount < tick + 3 && UnityEngine.Time.realtimeSinceStartup < deadline) yield return null;
+                    Check(!f.Mover.IsDashing && !f.Mover.PreventingActivation && f.ExitRegistrations == 1,
+                        "natural contact cleanup and callback are exactly once");
+                }
                 foreach (var dash in new[] { false, true })
                 foreach (var entity in new[] { false, true })
                 using (var f = new Fixture(dash))
@@ -471,16 +630,21 @@ namespace ExitLab
                 }
                 return entity;
             }
-            public void Wall(float x)
+            public void Wall(float x, float y = 0, float angle = 0)
             {
-                var wall = Make("wall"); wall.layer = 3; wall.transform.position = new Vector2(x, 0);
+                var wall = Make("wall"); wall.layer = 3; wall.transform.position = new Vector2(x, y);
+                wall.transform.rotation = Quaternion.Euler(0, 0, angle);
                 wall.AddComponent<BoxCollider2D>().size = new Vector2(.1f, 3);
             }
             public void Start(SkillTarget target, int speed = 6, bool penetrative = false, ushort lifetime = 120,
-                bool legacy = false, TimeoutPolicy timeout = TimeoutPolicy.Completed)
+                bool legacy = false, TimeoutPolicy timeout = TimeoutPolicy.Completed, string shape = "circle", bool solid = false)
             {
                 var go = Make(dash ? "dash body" : "projectile"); Body = go.AddComponent<Rigidbody2D>();
-                var collider = go.AddComponent<CircleCollider2D>(); collider.radius = dash ? .5f : .1f; collider.isTrigger = true;
+                Collider2D collider;
+                if (shape == "box") { var box = go.AddComponent<BoxCollider2D>(); box.size = Vector2.one; collider = box; }
+                else if (shape == "capsule") { var capsule = go.AddComponent<CapsuleCollider2D>(); capsule.size = new Vector2(1, 1.5f); collider = capsule; }
+                else { var circle = go.AddComponent<CircleCollider2D>(); circle.radius = dash ? .5f : .1f; collider = circle; }
+                collider.isTrigger = !solid;
                 var onHit = Chain(_ => Hits++); var onExpire = Chain(_ => Legacy++);
                 var onCompleted = Chain(_ => Completed++);
                 var onInterrupted = Chain(ctx => { Interrupted++; LastInterrupted = ctx; });

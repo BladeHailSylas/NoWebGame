@@ -1,4 +1,6 @@
-using Moves;
+using NoWebGame.Moves;
+using NoWebGame.Combat.Spatial;
+
 using UnityEditor;
 using UnityEngine;
 

@@ -1,5 +1,7 @@
-using Moves;
-using Moves.ObjectEntity;
+using NoWebGame.Moves;
+using NoWebGame.Moves.ObjectEntity;
+
+
 using UnityEditor;
 
 namespace Editor

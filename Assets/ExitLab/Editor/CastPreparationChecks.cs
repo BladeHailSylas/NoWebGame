@@ -1,23 +1,39 @@
+using NoWebGame.Characters;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Input;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Spatial;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Diagnostics.Runtime;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using Characters;
-using Moves;
-using Moves.Mechanisms;
-using PlayerScripts.Acts;
-using PlayerScripts.Core;
-using PlayerScripts.Skills;
-using PlayerScripts.Stack;
-using PlayerScripts.Stats;
-using Systems.Data;
-using Systems.Time;
+
+
+
+
+
+
+
+
+
+
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using Utils;
+
 using Object = UnityEngine.Object;
-using GameTime = Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -94,7 +110,7 @@ namespace ExitLab
                 _two = Entity("two", "You", Vector2.right * 2);
                 _skill = ScriptableObject.CreateInstance<SkillData>(); Owned.Add(_skill);
                 var spec = ScriptableObject.CreateInstance<CharacterSpec>(); Owned.Add(spec);
-                var context = new Context(_caster, _caster.gameObject, _caster.transform, resolver, _collector, spec, new PlayerScripts.Core.Logger("preparation test"));
+                var context = new Context(_caster, _caster.gameObject, _caster.transform, resolver, _collector, spec, new NoWebGame.Combat.Runtime.Logger("preparation test"));
                 context.RegisterScheduler(GameTime.DelayScheduler);
                 context.RegisterStats(new StatsBridge(context, new BaseStatsContainer(100, 0, 0, 0, 100, 0, 0)));
                 context.RegisterVariableStorage(new VariableStorage());
@@ -105,6 +121,7 @@ namespace ExitLab
                 ExplicitAI();
                 DetectAndChain();
                 RootModeSource();
+                SpatialTenCycles().RequireDomainSuccess();
                 Check(Errors.Count == 0, "no runtime errors during preparation checks: " + string.Join("; ", Errors));
                 Check(true, "completed in " + (Application.isPlaying ? "PlayMode" : "EditMode"));
                 Debug.Log($"CastPreparationChecks: PASS ({Results.Count} assertions)");
@@ -128,6 +145,40 @@ namespace ExitLab
                 File.WriteAllLines(output, Results);
             }
         }
+        private static V1CheckEvidence SpatialTenCycles()
+        {
+            var result = new V1CheckEvidence("T02.Spatial10");
+            var context = (Context)typeof(Attacker).GetField("_context", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(_attacker);
+            var oldStats = context.Stats; var oldCost = _skill.ManaCost;
+            try
+            {
+                context.RegisterStats(new StatsBridge(context, new BaseStatsContainer(100, 0, 1000, 0, 100, 0, 0)));
+                _skill.ManaCost = 10; int admitted = 0;
+                for (var mode = 0; mode < 3; mode++)
+                for (var cycle = 0; cycle < 10; cycle++)
+                {
+                    Reset(); var p = MakeProbe(); JsonUtility.FromJsonOverwrite("{\"delayTicks\":120}", p);
+                    var entityMode = mode != 1; Bind(p, entityMode ? TargetMode.TowardsEntity : TargetMode.TowardsCursor);
+                    _one.transform.position = new Vector2(1 + cycle * .01f, 0); Aim(entityMode ? (Vector2)_one.transform.position : new Vector2(1, 1));
+                    if (mode == 2) { _attacker.EnqueueCast(SkillSlot.Attack, new ExplicitAttackTarget(_caster, _one, TargetRelationMask.Enemy)); _attacker.Tick(GameTime.Ticker.TickCount, 0); }
+                    else Input();
+                    admitted++;
+                    result.Check(Queued.Count == 1 && context.Stats.Stats.Mana == 1000 - admitted * 10, mode + "/" + cycle + " paid once");
+                    var prepared = Queued[0]; prepared.Target.TryGetPosition(out var captured); var queries = _queries;
+                    _caster.transform.position = new Vector2(4 + cycle, 2); _one.transform.position = new Vector2(20 + cycle, 3); Aim(Vector2.left * 5);
+                    Step(119); result.Check(p.Count == 0, "does not execute before delay120"); Step(1);
+                    var expectedDestination = entityMode ? (Vector2)_one.transform.position : captured;
+                    result.Check(p.Count == 1 && p.Last.Target.Equals(prepared.Target) && p.Last.Trace.CommandId == prepared.Trace.CommandId && _queries == queries, "one execution retains prepared identity without new query");
+                    result.Check(p.Last.OriginCastPosition == (Vector2)_caster.transform.position && p.Last.Destination.HasValue && Vector2.Distance(p.Last.Destination.Value, expectedDestination) < .001f, "execution Origin and configured Destination", expectedDestination, p.Last.Destination);
+                    result.Check(context.Stats.Stats.Mana == 1000 - admitted * 10 && !_attacker.IsPending(SkillSlot.Attack), "no extra cost or Pending residue");
+                }
+                result.completed = true;
+            }
+            catch (Exception e) { result.Fail(e); }
+            finally { result.Cleanup(() => { _skill.ManaCost = oldCost; context.RegisterStats(oldStats); }); result.Cleanup(Reset); result.Finish(); }
+            return result;
+        }
+
         private static void InputAndSpatial()
         {
             var probe = MakeProbe(); Bind(probe, TargetMode.TowardsEntity);

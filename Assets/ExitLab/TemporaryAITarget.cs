@@ -1,5 +1,8 @@
-using Moves;
-using Systems.Data;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+
+
 using UnityEngine;
 
 namespace ExitLab

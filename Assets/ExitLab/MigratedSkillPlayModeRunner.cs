@@ -1,22 +1,37 @@
 #if UNITY_EDITOR
+using NoWebGame.Characters;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Runtime;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
+using NoWebGame.Movement;
+using NoWebGame.Movement.Travel;
+using NoWebGame.Systems.Time;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Characters;
-using Moves;
-using Moves.Mechanisms;
-using Moves.ObjectEntity;
-using PlayerScripts.Acts;
-using PlayerScripts.Core;
-using PlayerScripts.Skills;
-using PlayerScripts.Stats;
-using Systems.Data;
-using Systems.Time;
+
+
+
+
+
+
+
+
+
+
 using UnityEditor;
 using UnityEngine;
-using GameTime = Systems.Time.Time;
+using GameTime = NoWebGame.Systems.Time.Time;
 
 namespace ExitLab
 {
@@ -68,7 +83,7 @@ namespace ExitLab
             var target = targetObject.AddComponent<RelativeTargetTestEntity>();
             var child = Go("Default child collider", Vector2.right); child.transform.SetParent(target.transform);
             var childCol = child.AddComponent<CircleCollider2D>(); childCol.radius = .15f; childCol.isTrigger = true;
-            var context = new Context(caster, casterObject, caster.transform, services.GetComponent<TargetResolver>(), collector, null, new PlayerScripts.Core.Logger("MigrationTest"));
+            var context = new Context(caster, casterObject, caster.transform, services.GetComponent<TargetResolver>(), collector, null, new NoWebGame.Combat.Runtime.Logger("MigrationTest"));
             context.RegisterScheduler(GameTime.DelayScheduler);
             var stats = new StatsBridge(context, new BaseStatsContainer(1000, 0, 0, 0, 100, 0, 1000)); context.RegisterStats(stats);
             var mover = new Mover(context, stats, rb, col);

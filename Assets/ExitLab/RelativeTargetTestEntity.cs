@@ -1,9 +1,16 @@
 #if UNITY_EDITOR
-using Moves;
-using PlayerScripts.Acts;
-using Systems.Data;
-using Systems.Stacks;
-using Systems.Stacks.Definition;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Entities.Core;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Combat.Stacks.Runtime;
+using NoWebGame.Movement;
+
+
+
+
+
 using UnityEngine;
 
 namespace ExitLab
