@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+<<<<<<<< HEAD:Assets/Scripts/Systems/Anchor/AnchorRegistry.cs.meta
+guid: 60fe31796a0b4db8ad782dc80a9a73af
+========
+guid: 3170a69b1d9f46478d624415ba5b898a
+>>>>>>>> 18e7328132319f8a640652485db794e09162d632:Assets/Editor/GameplayTraceEditorLifecycle.cs.meta
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: -50
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

@@ -1,21 +1,28 @@
-﻿using System.Collections.Generic;
-using Moves;
-using Systems.Data;
-using Systems.Stacks.Definition;
-using UnityEngine;
+using NoWebGame.Combat.Definitions;
+using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Moves;
+using NoWebGame.Systems.Data;
+using System.Collections.Generic;
 
-namespace Characters
+
+
+using UnityEngine;
+using UnityEngine.Serialization;
+
+namespace NoWebGame.Characters
 {
-	[System.Serializable]
+	[UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Characters", "Assembly-CSharp", "SkillBinding")]
+    [System.Serializable]
 	public struct SkillBinding
 	{
 		public SkillSlot slot;
-		public TargetMode mode;
-		public ScriptableObject mechanism;
-		[SerializeReference] public INewParams @params;
+		// 기존 에셋 역직렬화용으로만 유지합니다. 루트 Mode는 skillData.mechanismData.mode를 사용합니다.
+		[HideInInspector] public TargetMode mode;
+		public SkillData skillData;
 	}
 
-	[CreateAssetMenu(menuName = "Game/Characters/Spec")]
+	[UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Characters", "Assembly-CSharp", "CharacterSpec")]
+[CreateAssetMenu(menuName = "Game/Characters/Spec")]
 	public class CharacterSpec : ScriptableObject
 	{
 		public string displayName;
