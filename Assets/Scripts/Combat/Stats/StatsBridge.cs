@@ -19,6 +19,7 @@ namespace NoWebGame.Combat.Stats
     {
         public StatsContainer Stats { get; }
         private readonly Context _context;
+        private bool _targetableBeforeDeath;
 
         public StatsBridge(Context context, BaseStatsContainer baseStats)
         {
@@ -27,7 +28,20 @@ namespace NoWebGame.Combat.Stats
             {
                 TraceOwner = context.Owner ? context.Owner.transform : null
             };
+            // 취소 콜백이 새 대상을 찾더라도 사망한 소유자는 이미 제외되어야 합니다.
+            Stats.Died += () =>
+            {
+                var owner = _context.Owner;
+                if (!owner) return;
+                _targetableBeforeDeath = owner.targetable;
+                owner.targetable = false;
+            };
             Stats.Died += () => _context.Attacker?.CancelPending("CasterDead");
+            Stats.Revived += () =>
+            {
+                // 사망 전부터 선택 불가였던 대상은 초기화로 활성화하지 않습니다.
+                if (_context.Owner) _context.Owner.targetable = _targetableBeforeDeath;
+            };
         }
 
         public void Tick(long tick)

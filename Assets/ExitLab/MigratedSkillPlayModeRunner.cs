@@ -97,7 +97,9 @@ namespace ExitLab
                 collector.EnqueueCommand(new SkillCommand(caster.transform, data.mechanismData.mode, default, root,
                     new DamageData(DamageType.Normal, 100), SkillTarget.ForEntity(target)));
                 Physics2D.SyncTransforms();
-                for (var i = 0; i < 100; i++)
+                // 지연이 긴 스킬도 실제 발동 후 동일한 100틱 동안 이동과 후속 효과를 관측합니다.
+                var observationTicks = root.DelayTicks + 100;
+                for (var i = 0; i < observationTicks; i++)
                 {
                     GameTime.Ticker.Step(); caster.Act.Tick(GameTime.Ticker.TickCount);
                     Physics2D.Simulate(.02f); mover.AfterDashPhysics();

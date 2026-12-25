@@ -33,6 +33,7 @@ namespace NoWebGame.Combat.Stats
         public int Speed { get; private set; }
         public bool IsDead { get; private set; }
         internal event Action Died;
+        internal event Action Revived;
         internal Transform TraceOwner; // 진단 식별에만 사용하며 게임 상태 판단에는 관여하지 않습니다.
 
         public List<byte> DamageReduction { get; private set; } = new();
@@ -70,7 +71,10 @@ namespace NoWebGame.Combat.Stats
             Speed = speed;
             Shield = 0;
             SpecialShield = 0;
+            var wasDead = IsDead;
             IsDead = false;
+            // 생성 및 생존 중 초기화는 부활이 아닙니다.
+            if (wasDead && Health > 0) Revived?.Invoke();
             GameplayTraceHooks.Observe(TraceCategory.Stats,default,"StatsReset",r=> {
                 r.links.ownerId=GameplayTraceHooks.Identity(TraceOwner);
                 r.values=new[]{TraceValue.Text("statsId",GameplayTraceHooks.Identity(this)),TraceValue.Integer("hpBefore",previousHp),TraceValue.Integer("hpAfter",Health),

@@ -106,7 +106,10 @@ namespace NoWebGame.Combat.Targeting
                 }
                 case TargetMode.TowardsSelf:
                 {
-                    return new TargetResolveResult(request.Caster, request.CasterPos, true);
+                    // Legacy Self는 Entity가 없는 Transform도 Position으로 허용합니다.
+                    SkillTarget self = request.Caster;
+                    GameplayTraceHooks.TargetQuery(request, "selected", "Allowed", self.Entity, point: request.WorldOrigin);
+                    return new TargetResolveResult(self, request.CasterPos, true);
                 }
                 default:
                 {
@@ -306,6 +309,8 @@ namespace NoWebGame.Combat.Targeting
 
                 default:
                 {
+                    if (request.Mode == TargetMode.TowardsSelf)
+                        GameplayTraceHooks.TargetQuery(request, "rejected", "UnsupportedMode");
                     AttackLog.Write(request.Trace, "TargetRejected", $"reason=UnsupportedMode mode={request.Mode}");
                     return new TargetResolveResult(default, new FixedVector2(0, 0), false);
                 }

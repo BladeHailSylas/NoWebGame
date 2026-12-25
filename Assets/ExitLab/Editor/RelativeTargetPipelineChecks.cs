@@ -1,4 +1,5 @@
 using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using NoWebGame.Combat.Mechanisms;
 using NoWebGame.Combat.Stacks.Definitions;
 using NoWebGame.Entities.Core;
@@ -84,6 +85,7 @@ namespace ExitLab
                 Physics2D.queriesHitTriggers = true;
                 Physics2D.queriesStartInColliders = true;
                 SelectionAndEffects();
+                SummonChainChecks();
                 QueryChecks();
                 TravelChecks();
                 PolicyChecks();
@@ -98,6 +100,110 @@ namespace ExitLab
                 if (scene.IsValid()) EditorSceneManager.CloseScene(scene, true);
                 if (oldScene.IsValid() && oldScene.isLoaded) SceneManager.SetActiveScene(oldScene);
             }
+        }
+
+        // 별도 검증 사본에서 같은 시나리오를 두 번 실행합니다. 기존 회귀 검사의
+        // SpatialTenCycles는 자체 증거 세션을 열므로 비교 대상은 그 이전의 타깃 검사입니다.
+        public static void RunTargetIntegration()
+        {
+            if (!Application.isBatchMode || !File.Exists("TargetMaskMigrationTestCopy.marker"))
+                throw new InvalidOperationException("Validation copy only");
+            var output = Path.Combine(File.ReadAllText("g1-output-path.txt").Trim(), "targets");
+            Directory.CreateDirectory(output);
+            foreach (var mode in new[] { "off", "on" })
+            {
+                TraceRecorder.Stop();
+                if (mode == "on")
+                    TraceRecorder.Start(new TraceOptions { DirectoryPath = output, SourceLabel = "W5",
+                        QueueRecords = 32768, QueueBytes = 64 * 1024 * 1024, CloseMilliseconds = 1000 });
+                var session = TraceRecorder.Current;
+                try
+                {
+                    CastPreparationChecks.Run();
+                    File.Copy(Path.GetFullPath(Application.dataPath + "/../../cast-preparation-edit.txt"),
+                        Path.Combine(output, mode + "-casts.txt"), true);
+                    Run();
+                    File.WriteAllLines(Path.Combine(output, mode + "-pipeline.txt"), Results);
+                }
+                finally
+                {
+                    TraceRecorder.Stop();
+                    if (mode == "on" && (session == null || !System.Threading.SpinWait.SpinUntil(
+                        () => session.WorkerFinished, 5000) || session.Health().incomplete))
+                        throw new InvalidOperationException("Incomplete W5 trace");
+                }
+                if (mode == "on")
+                {
+                    var phases = File.ReadLines(session.FilePath).Select(line => JsonUtility.FromJson<TraceRecord>(line))
+                        .Where(row => row.eventName == "TargetPrepared" &&
+                            row.values.Any(v => v.name == "mode" && v.text == "TowardsSelf") &&
+                            row.phase is "query" or "selected" or "rejected")
+                        .Select(row => row.phase).ToArray();
+                    if (!phases.Contains("selected") || !phases.Contains("rejected") || phases.Length % 2 != 0)
+                        throw new InvalidOperationException("Self selection outcomes missing");
+                    for (int i = 0; i < phases.Length; i += 2)
+                        if (phases[i] != "query" || phases[i + 1] == "query")
+                            throw new InvalidOperationException("Self query must have exactly one outcome");
+                    Debug.Log($"TowardsSelf trace PASS {phases.Length / 2} pairs");
+                }
+            }
+            foreach (var suite in new[] { "casts", "pipeline" })
+            {
+                string[] Read(string mode) => File.ReadAllLines(Path.Combine(output, mode + "-" + suite + ".txt"));
+                if (!Read("off").SequenceEqual(Read("on")))
+                    throw new InvalidOperationException("Trace parity failed: " + suite);
+            }
+            Debug.Log("W5 target integration PASS");
+        }
+
+        private sealed class RecipientProbe : DummyMechanism
+        {
+            public SkillTarget Received;
+            protected override void ExecuteCore(CastContext ctx) => Received = ctx.Target;
+        }
+
+        private static void SummonChainChecks()
+        {
+            using var f = new Fixture();
+            var owner = f.Actor("Foe", -2);
+            var victim = f.Actor("You", 2, true);
+            var go = f.Go("S", 0);
+            go.AddComponent<Rigidbody2D>(); f.Collider(go.transform);
+            var summon = go.AddComponent<SummonEntity>();
+            var spawn = Relative<SummonMechanism>(TargetRelationMask.None);
+            summon.Init(new CastContext(spawn, owner.transform, SkillTarget.At(f.At(0)), default));
+            var runner = new SkillRunner(f.Services.GetComponent<TargetResolver>());
+            var hit = Relative<StackMechanism>(TargetRelationMask.Enemy);
+            var direct = Relative<StackMechanism>(TargetRelationMask.Ally);
+            var self = Relative<RecipientProbe>(TargetRelationMask.Self);
+            var attack = Relative<DamageMechanism>(TargetRelationMask.Enemy);
+            attack.damageValue = 100;
+            attack.onHit = new()
+            {
+                new MechanismData { mechanism = hit, mode = TargetMode.TowardsOwner },
+                new MechanismData { mechanism = self, mode = TargetMode.TowardsCaster, requireRetarget = true },
+                new MechanismData { mechanism = direct, mode = TargetMode.TowardsOwner, requireRetarget = true }
+            };
+            Physics2D.SyncTransforms();
+            var request = new SkillCommand(go.transform, TargetMode.AutoDetection, default, attack, default);
+            Check(runner.TryPrepareRoot(request, out var root, out _) && root.Target.Matches(victim), "S selects B");
+            runner.Activate(root);
+            Check(victim.HitCount == 1 && victim.LastDamage.Attacker == go.transform && f.Commands.Count == 3,
+                "S damages B and creates three children");
+            foreach (var child in f.Commands.ToArray()) runner.Activate(child);
+            Check(victim.StackCount == 1 && victim.LastApplier == go.transform, "B inherits hit and S applies stack");
+            Check(self.Received.Matches(summon), "Caster retarget selects S");
+            Check(owner.StackCount == 1 && owner.LastApplier == go.transform, "Owner retarget selects P and S applies stack");
+
+            // Position과 Entity가 같은 위치여도 Entity 전용 효과는 자동 탐색하지 않습니다.
+            foreach (var effect in new NewMechanism[] { attack, hit })
+            {
+                effect.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+                runner.Activate(new SkillCommand(go.transform, TargetMode.TowardsCoordinate, default, effect,
+                    default, worldPoint: victim.transform.position));
+            }
+            Check(victim.HitCount == 1 && victim.StackCount == 1 && f.Commands.Count == 3,
+                "Position alone never delivers Damage or Stack to overlapping B");
         }
 
         private static void SelectionAndEffects()
@@ -123,6 +229,15 @@ namespace ExitLab
             attack.ConfigureRelativeTargets(TargetRelationMask.Self);
             selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0, targeting: attack.Targeting);
             Check(resolver.ResolveTarget(selfReq).Target.Matches(caster), "TowardsSelf selects exact Entity");
+            var legacy = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0);
+            Check(resolver.ResolveTarget(legacy).Target.Matches(caster), "legacy Self still returns caster");
+            var gate = new DetectMechanism { requiredMode = TargetMode.TowardsSelf };
+            Check(!resolver.Detect(caster.transform, gate).Found, "legacy Self Detect remains unsupported");
+            gate.ConfigureRelativeTargets(TargetRelationMask.Self);
+            Check(resolver.Detect(caster.transform, gate).Target.Matches(caster), "relative Self Detect selects caster");
+            caster.targetable = false;
+            Check(!resolver.ResolveTarget(selfReq).Found, "relative Self rejects unavailable caster");
+            caster.targetable = true;
             attack.damageValue = 100;
             var runner = new SkillRunner(resolver);
             runner.Activate(new SkillCommand(caster.transform, TargetMode.TowardsEntity, default, attack, default, SkillTarget.ForEntity(friend)));
@@ -210,7 +325,7 @@ namespace ExitLab
                 if (area)
                 {
                     Invoke(area, "ActivateInterval");
-                    Check(f.Commands.Count == 2, kind + " next interval may hit same Entity again");
+                    Check(f.Commands.Count == 2 && f.Commands[1].Target.Matches(enemy), kind + " next interval forwards actual hit Entity");
                     // 검사에서 직접 구독을 정리하여 다른 Fixture의 Tick으로 영역을 갱신하지 않습니다.
                     var handler = (Action<long>)Delegate.CreateDelegate(typeof(Action<long>), area, "TickHandler");
                     GameTime.Ticker.OnTick -= handler;

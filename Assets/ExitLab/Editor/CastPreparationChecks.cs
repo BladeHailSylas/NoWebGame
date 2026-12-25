@@ -127,6 +127,7 @@ namespace ExitLab
                 WorldPointTargets();
                 MovementTargets(resolver, context);
                 AutoDetectionTargets(resolver, context);
+                TargetConsumerMatrix();
                 SpatialTenCycles().RequireDomainSuccess();
                 Check(Errors.Count == 0, "no runtime errors during preparation checks: " + string.Join("; ", Errors));
                 Check(true, "completed in " + (Application.isPlaying ? "PlayMode" : "EditMode"));
@@ -735,6 +736,69 @@ namespace ExitLab
                 Object.DestroyImmediate(extra);
                 _one.enabled = true; _two.targetable = true;
                 Reset(); context.RegisterStats(stats); _skill.ManaCost = cost;
+            }
+        }
+
+        private static void TargetConsumerMatrix()
+        {
+            // 기존 준비 검사와 다른 위치에서 모든 모드를 실제 Resolver로 선택합니다.
+            RelativeTargetTestEntity Actor(string layer, float x)
+            {
+                var go = Go("matrix " + layer);
+                go.layer = LayerMask.NameToLayer(layer);
+                go.transform.position = new Vector2(x, 0);
+                go.AddComponent<CircleCollider2D>().radius = .2f;
+                return go.AddComponent<RelativeTargetTestEntity>();
+            }
+            var caster = Actor("Foe", 20);
+            var victim = Actor("You", 22);
+            var owner = Actor("Foe", 19);
+            caster.Owner = owner.transform;
+            caster.MovementInput = Vector2.right;
+            Aim(victim.transform.position);
+            foreach (TargetMode mode in Enum.GetValues(typeof(TargetMode)))
+            {
+                var recipient = mode switch
+                {
+                    TargetMode.TowardsCaster or TargetMode.TowardsSelf => caster,
+                    TargetMode.TowardsOwner => owner,
+                    TargetMode.TowardsEntity or TargetMode.AutoDetection => victim,
+                    _ => null
+                };
+                var policy = recipient == caster ? TargetRelationMask.Self :
+                    recipient == owner ? TargetRelationMask.Ally : TargetRelationMask.Enemy;
+                foreach (var mech in new NewMechanism[] { new DamageMechanism(), new StackMechanism(),
+                    new ProjectileMechanism(), new AreaMechanism(), new DashMechanism(),
+                    new TeleportMechanism(), new SummonMechanism() })
+                {
+                    JsonUtility.FromJsonOverwrite("{\"maxRange\":2000}", mech);
+                    mech.ConfigureRelativeTargets(policy);
+                    var label = mode + " / " + mech.GetType().Name;
+                    var request = new SkillCommand(caster.transform, mode, default, mech, default,
+                        worldPoint: mode == TargetMode.TowardsCoordinate ? (Vector2?)victim.transform.position : null);
+                    var expected = (Vector2)(recipient ? recipient : victim).transform.position;
+                    Check(_runner.TryPrepareRoot(request, out var cmd, out _) &&
+                        (recipient ? cmd.Target.Matches(recipient) : cmd.Target.Kind == TargetKind.Position) &&
+                        cmd.Target.TryGetPosition(out var point) && Vector2.Distance(point, expected) < .001f, label + " selection");
+                    if (mech is DamageMechanism or StackMechanism)
+                    {
+                        var receiver = recipient ? recipient : victim;
+                        var before = receiver.HitCount + receiver.StackCount;
+                        _runner.Activate(cmd);
+                        Check(receiver.HitCount + receiver.StackCount == before + (recipient ? 1 : 0),
+                            label + " entity delivery");
+                        continue;
+                    }
+                    // 프리팹을 만들지 않고 각 소비자가 받는 최종 공간 입력을 검사합니다.
+                    mech.ConfigureDestination(new DestinationSettings { mode = DestinationMode.BasePosition,
+                        position = new BasePositionData { anchor = BasePositionAnchor.InputTargetPosition } });
+                    var ctx = new CastContext(mech, caster.transform, cmd.Target, default, mode);
+                    var ok = SpatialExecution.TryPrepare(ctx, out var spatial, out var failure);
+                    Check(mech is SummonMechanism && recipient == caster
+                        ? !ok && failure == SpatialFailure.SpatialDirectionUndefined
+                        : ok && spatial.Destination.HasValue && Vector2.Distance(spatial.Destination.Value, expected) < .001f,
+                        label + " spatial contract");
+                }
             }
         }
 
