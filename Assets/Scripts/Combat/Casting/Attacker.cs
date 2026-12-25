@@ -30,15 +30,16 @@ namespace NoWebGame.Combat.Casting
     /// </summary>
     public sealed class Attacker
     {
-        // 대상은 입력 요청별로 보관합니다. null은 기존 플레이어의 커서 입력입니다.
+        // 대상은 입력 요청별로 보관합니다. 명시 좌표는 월드 원점과 미입력을 구분합니다.
         private readonly struct CastInput
         {
             public readonly AttackTrace Trace;
             public readonly SkillSlot Slot;
             public readonly ExplicitAttackTarget Target;
+            public readonly Vector2? WorldPoint;
             public readonly long Generation, CollectorGeneration;
-            public CastInput(SkillSlot slot, ExplicitAttackTarget target, AttackTrace trace, long generation, long collectorGeneration)
-            { Slot = slot; Target = target; Trace = trace; Generation = generation; CollectorGeneration = collectorGeneration; }
+            public CastInput(SkillSlot slot, ExplicitAttackTarget target, Vector2? worldPoint, AttackTrace trace, long generation, long collectorGeneration)
+            { Slot = slot; Target = target; WorldPoint = worldPoint; Trace = trace; Generation = generation; CollectorGeneration = collectorGeneration; }
         }
         private List<CastInput> _collectingCasts = new();
         private List<CastInput> _resolvingCasts = new();
@@ -188,15 +189,24 @@ namespace NoWebGame.Combat.Casting
             return trace;
         }
         public void EnqueueCast(SkillSlot slot) => EnqueueCast(slot, null, BeginInput(slot));
-        public void EnqueueCast(SkillSlot slot, ExplicitAttackTarget target, AttackTrace trace)
+        public void EnqueueCast(SkillSlot slot, ExplicitAttackTarget target, AttackTrace trace) =>
+            QueueInput(slot, target, null, trace);
+
+        public void EnqueueCastAt(SkillSlot slot, Vector2 worldPoint) =>
+            EnqueueCastAt(slot, worldPoint, BeginInput(slot));
+
+        internal void EnqueueCastAt(SkillSlot slot, Vector2 worldPoint, AttackTrace trace) =>
+            QueueInput(slot, null, worldPoint, trace);
+
+        private void QueueInput(SkillSlot slot, ExplicitAttackTarget target, Vector2? worldPoint, AttackTrace trace)
         {
             var collectorGeneration = _collector ? _collector.Generation : -1;
             var reason = ValidateLifetime(_generation, collectorGeneration);
             if (reason != null) { GameplayTraceHooks.Observe(TraceCategory.CastCommit,trace,"CastRejected",r=> { r.reason=reason;r.phase="enqueue";r.values=new[]{TraceValue.Text("slot",slot.ToString())}; }); AttackLog.Write(trace, "InputRejected", $"reason={reason} slot={slot}"); return; }
-            _collectingCasts.Add(new CastInput(slot, target, trace, _generation, collectorGeneration));
+            _collectingCasts.Add(new CastInput(slot, target, worldPoint, trace, _generation, collectorGeneration));
             GameplayTraceHooks.Observe(TraceCategory.CastCommit,trace,"CastRequestQueued",r=> {
                 r.links.targetId=GameplayTraceHooks.Identity(target?.Target ? target.Target.transform : null);
-                r.values=new[]{TraceValue.Text("slot",slot.ToString()),TraceValue.Boolean("targetKnown",target!=null)};
+                r.values=new[]{TraceValue.Text("slot",slot.ToString()),TraceValue.Boolean("targetKnown",target!=null || worldPoint.HasValue)};
             });
             AttackLog.Write(trace, "InputQueued", $"slot={slot} target={AttackLog.Identity(target?.Target)}");
         }
@@ -311,7 +321,7 @@ namespace NoWebGame.Combat.Casting
                     va: variable,
                     masker: binding.skillData.mechanismData.mechanism.Mask,
                     target: input.Target == null ? default : SkillTarget.ForEntity(input.Target.Target),
-                    explicitTarget: input.Target, trace: input.Trace,
+                    explicitTarget: input.Target, trace: input.Trace, worldPoint: input.WorldPoint,
                     source: $"Skill:{binding.skillData.name}#{binding.skillData.GetInstanceID()}/slot:{input.Slot}/root"
                 );
         }

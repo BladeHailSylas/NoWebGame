@@ -121,6 +121,8 @@ namespace ExitLab
                 ExplicitAI();
                 DetectAndChain();
                 RootModeSource();
+                ReferenceTargets();
+                WorldPointTargets();
                 SpatialTenCycles().RequireDomainSuccess();
                 Check(Errors.Count == 0, "no runtime errors during preparation checks: " + string.Join("; ", Errors));
                 Check(true, "completed in " + (Application.isPlaying ? "PlayMode" : "EditMode"));
@@ -283,6 +285,144 @@ namespace ExitLab
             Check(child.Last.Target.Matches(_two) && child.Last.OriginCastPosition == origin && child.Last.Destination == (Vector2)_two.transform.position,
                 "Chain retarget uses execution-time selection and own Destination");
         }
+        // 별도 월드나 마우스 없이 기존 준비·지연·Chain 경계를 그대로 통과시킵니다.
+        private static void ReferenceTargets()
+        {
+            Reset();
+            var probe = MakeProbe();
+            var casterMode = TargetMode.TowardsCaster;
+            var ownerMode = TargetMode.TowardsOwner;
+            Check((int)casterMode == 5 && (int)TargetMode.AutoDetection == 6 && (int)ownerMode == 7,
+                "serialized TargetMode values remain stable");
+            try
+            {
+                probe.ConfigureRelativeTargets(TargetRelationMask.Self);
+                Bind(probe, casterMode);
+                var before = _queries;
+                Input(); Step(2);
+                Check(probe.Count == 1 && probe.Last.Target.Matches(_caster) && _queries == before + 1,
+                    "Caster ignores minimum range and resolves once");
+
+                Reset();
+                // 테스트에서는 관계 필터가 실제로 적용되는지 보려고 적을 소유자로 지정합니다.
+                _caster.Owner = _one.transform;
+                _one.Owner = _two.transform;
+                _one.transform.position = Vector2.right * 20;
+                Bind(probe, ownerMode); Input();
+                Check(Queued.Count == 0, "Owner does not bypass the relation filter");
+                Reset();
+                _one.transform.position = Vector2.right * 20;
+                probe.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+                Bind(probe, ownerMode); Input();
+                Check(Queued.Count == 1 && Queued[0].Target.Matches(_one), "direct owner only, beyond MaxRange");
+                _one.targetable = false; Step(2);
+                Check(probe.Count == 1, "lost owner aborts ordinary prepared root");
+
+                Reset();
+                var success = MakeProbe(); var miss = MakeProbe();
+                var detect = new DetectMechanism { requiredMode = ownerMode,
+                    onDetected = new[] { new MechanismData { mechanism = success } },
+                    onNotFound = new[] { new MechanismData { mechanism = miss } } };
+                Bind(detect, TargetMode.TowardsCursor);
+                Input();
+                Check(Queued.Count == 0 && !_attacker.IsPending(SkillSlot.Attack), "Legacy Detect rejected before commit");
+                Reset();
+                detect.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+                _caster.Owner = _caster.transform; Input();
+                Check(Queued.Count == 0, "self ownership is an invalid request, not a Detect miss");
+                Reset();
+                _caster.Owner = null; before = _queries; Input();
+                Check(Queued.Count == 1 && !Queued[0].Target.IsResolved, "missing owner admits Detect");
+                _caster.Owner = _one.transform; Queued.Clear(); Step(1);
+                Check(Queued.Count == 1 && ReferenceEquals(Queued[0].Mech, miss) && _queries == before + 1,
+                    "owner appearing after preparation cannot change the miss");
+                Reset(); Input(); Queued.Clear(); Step(1);
+                Check(Queued.Count == 1 && ReferenceEquals(Queued[0].Mech, success) && Queued[0].Target.Matches(_one),
+                    "Detect success retains owner identity");
+
+                Reset();
+                var context = new CastContext(probe, _caster.transform, SkillTarget.ForEntity(_one), default);
+                var self = MakeProbe(); self.ConfigureRelativeTargets(TargetRelationMask.Self);
+                SkillUtils.ActivateChain(new[] {
+                    new MechanismData { mechanism = probe, mode = ownerMode },
+                    new MechanismData { mechanism = probe, mode = ownerMode, requireRetarget = true },
+                    new MechanismData { mechanism = self, mode = casterMode, requireRetarget = true }
+                }, context, SkillTarget.ForEntity(_two));
+                Check(Queued.Count == 3 && Queued[0].Target.Matches(_two), "hit wins over child mode without retarget");
+                _runner.Activate(Queued[1]); _runner.Activate(Queued[2]);
+                Check(probe.Last.Target.Matches(_one) && self.Last.Target.Matches(_caster),
+                    "explicit retarget separates hit, direct owner and caster");
+            }
+            finally { _caster.Owner = null; _one.Owner = null; Reset(); }
+        }
+
+        private static void WorldPointTargets()
+        {
+            void At(Vector2 point)
+            {
+                _attacker.EnqueueCastAt(SkillSlot.Attack, point);
+                _attacker.Tick(GameTime.Ticker.TickCount, 0);
+            }
+            Reset();
+            var probe = MakeProbe(); // [0.25, 3], Delay 2
+            Bind(probe, TargetMode.TowardsCoordinate);
+            Input();
+            Check(Queued.Count == 0, "no coordinate does not imply world zero");
+            foreach (var bad in new[] { Vector2.right * .1f, Vector2.right * 4,
+                         new Vector2(float.NaN, 0), new Vector2(0, float.PositiveInfinity) })
+            {
+                Reset(); At(bad);
+                Check(Queued.Count == 0 && !_attacker.IsPending(SkillSlot.Attack),
+                    "invalid coordinate cannot reserve a cast");
+            }
+            Reset();
+            _caster.transform.position = Vector2.right;
+            var before = _queries;
+            At(Vector2.zero);
+            Check(Queued.Count == 1 && !Queued[0].WorldPoint.HasValue &&
+                Queued[0].Target.TryGetPosition(out var point) && point == Vector2.zero,
+                "explicit world zero is a prepared position");
+            _caster.transform.position = Vector2.right * 9;
+            Step(2);
+            Check(probe.Count == 1 && probe.Last.Destination == Vector2.zero && _queries == before + 1,
+                "delay preserves coordinate without another selection or range check");
+
+            // 상속 좌표는 이미 선택된 값입니다. 재선택은 새 입력 없이 수행할 수 없습니다.
+            var child = MakeProbe();
+            Queued.Clear();
+            SkillUtils.ActivateChain(new[] {
+                new MechanismData { mechanism = child, mode = TargetMode.TowardsCoordinate },
+                new MechanismData { mechanism = child, mode = TargetMode.TowardsCoordinate, requireRetarget = true }
+            }, probe.Last);
+            Check(Queued.Count == 2 && Queued[0].Target.Equals(probe.Last.Target) && !Queued[1].Target.IsResolved,
+                "coordinate inheritance and retarget are distinct");
+            _runner.Activate(Queued[0]); _runner.Activate(Queued[1]);
+            Check(child.Count == 1 && child.Last.Destination == Vector2.zero, "missing child input never falls back to cursor");
+
+            Reset();
+            var detect = new DetectMechanism { requiredMode = TargetMode.TowardsCoordinate,
+                onDetected = new[] { new MechanismData { mechanism = child } },
+                onNotFound = new[] { new MechanismData { mechanism = probe } } };
+            JsonUtility.FromJsonOverwrite("{\"maxRange\":3000}", detect);
+            Bind(detect, TargetMode.TowardsSelf);
+            Input();
+            Check(Queued.Count == 0, "Detect missing coordinate is an input error");
+            Reset(); At(Vector2.right); Queued.Clear(); Step(1);
+            Check(Queued.Count == 1 && ReferenceEquals(Queued[0].Mech, child) &&
+                Queued[0].Target.TryGetPosition(out var inherited) && inherited == Vector2.right,
+                "Detect uses requiredMode and passes the selected position");
+
+            Reset(); Bind(probe, TargetMode.TowardsCursor); At(Vector2.right);
+            Check(Queued.Count == 0, "explicit coordinate cannot override cursor mode");
+            foreach (var sample in new[] { (.1f, .25f), (1f, 1f), (4f, 3f) })
+            {
+                Reset(); Aim(Vector2.right * sample.Item1); Input();
+                Check(Queued.Count == 1 && Queued[0].Target.TryGetPosition(out var anchor) &&
+                    Vector2.Distance(anchor, Vector2.right * sample.Item2) < .001f, "cursor clamps actual point " + sample);
+            }
+            Reset();
+        }
+
         private static Probe MakeProbe()
         {
             var probe = new Probe(); JsonUtility.FromJsonOverwrite("{\"minRange\":250,\"maxRange\":3000,\"delayTicks\":2}", probe);

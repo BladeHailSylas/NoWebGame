@@ -21,6 +21,8 @@ namespace NoWebGame.Combat.Casting
         public readonly SkillTarget Target;
         public readonly TargetMode TargetMode;
         public readonly FixedVector2 CastPosition;
+        // 검증 전 입력입니다. 준비 완료 후에는 Target만 상속합니다.
+        public readonly Vector2? WorldPoint;
         // 최초 실제 실행에서 확정되며, 같은 Chain의 후속 Command는 이 값을 상속합니다.
         public readonly Vector2? OriginCastPosition;
         public readonly INewMechanism Mech;
@@ -35,7 +37,7 @@ namespace NoWebGame.Combat.Casting
         public SkillCommand(Transform caster, TargetMode mode, FixedVector2 castPosition,
             INewMechanism mech, DamageData damage, SkillTarget target = default,
             SwitchVariable va = default, int masker = 0, TravelResult? exit = null,
-            Vector2? originCastPosition = null, ExplicitAttackTarget explicitTarget = null, AttackTrace trace = default, string source = null)
+            Vector2? originCastPosition = null, ExplicitAttackTarget explicitTarget = null, AttackTrace trace = default, string source = null, Vector2? worldPoint = null)
         {
             Preparation = CastPreparationState.Deferred;
             Commit = null; SwitchSelection = null;
@@ -43,7 +45,7 @@ namespace NoWebGame.Combat.Casting
             Caster = caster;
             Target = target;
             TargetMode = mode;
-            CastPosition = castPosition;
+            CastPosition = castPosition; WorldPoint = worldPoint;
             OriginCastPosition = originCastPosition;
             Trace = trace;
             Mech = mech;
@@ -65,7 +67,7 @@ namespace NoWebGame.Combat.Casting
         {
             Commit = request.Commit; SwitchSelection = request.SwitchSelection;
             Trace = request.Trace; Source = request.Source; Caster = request.Caster;
-            Target = target; TargetMode = mode; CastPosition = request.CastPosition;
+            Target = target; TargetMode = mode; CastPosition = request.CastPosition; WorldPoint = null;
             OriginCastPosition = request.OriginCastPosition; Mech = request.Mech; Damage = request.Damage;
             Mask = request.Mask; Targeting = request.Targeting; ExplicitTarget = request.ExplicitTarget;
             Var = request.Var; Exit = request.Exit; Preparation = CastPreparationState.RootTargetPrepared;
@@ -80,7 +82,7 @@ namespace NoWebGame.Combat.Casting
 
         public bool Equals(SkillCommand other)
         {
-            return Caster == other.Caster && Target.Equals(other.Target) && Equals(Mech, other.Mech) &&
+            return Caster == other.Caster && Target.Equals(other.Target) && Nullable.Equals(WorldPoint, other.WorldPoint) && Equals(Mech, other.Mech) &&
                 ReferenceEquals(ExplicitTarget, other.ExplicitTarget) && Preparation == other.Preparation;
         }
 
@@ -91,7 +93,7 @@ namespace NoWebGame.Combat.Casting
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(Caster, Target, Mech, ExplicitTarget, Preparation);
+            return HashCode.Combine(Caster, Target, Mech, ExplicitTarget, Preparation, WorldPoint);
         }
     }
 

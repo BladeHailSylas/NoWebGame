@@ -123,6 +123,8 @@ namespace NoWebGame.Moves
         TowardsSelf,
         TowardsCaster,
         AutoDetection,
+        // 기존 에셋의 직렬화 값(0~6)을 유지합니다.
+        TowardsOwner = 7,
     }
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Moves", "Assembly-CSharp", "SwitchVariable")]
     public readonly struct SwitchVariable

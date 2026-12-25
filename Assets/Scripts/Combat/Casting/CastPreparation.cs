@@ -41,6 +41,13 @@ namespace NoWebGame.Combat.Casting
         {
             target = cmd.Target; mode = cmd.TargetMode; reason = "Allowed";
             if (!cmd.Caster || cmd.Mech == null) { reason = "MissingCasterOrMechanism"; return false; }
+            // 상속된 Target은 기존 우선순위를 유지하되, 별도의 입력과 섞지 않습니다.
+            var selectionMode = cmd.Mech is DetectMechanism gate ? gate.requiredMode : mode;
+            if (cmd.WorldPoint.HasValue && (selectionMode != TargetMode.TowardsCoordinate ||
+                target.IsResolved || cmd.ExplicitTarget != null))
+            { reason = "ConflictingCoordinateInput"; return false; }
+            if (cmd.ExplicitTarget != null && selectionMode == TargetMode.TowardsCoordinate)
+            { reason = "UnsupportedExplicitTargetMode"; return false; }
             if (cmd.ExplicitTarget != null)
             {
                 reason = cmd.ExplicitTarget.Validate(cmd.Caster, cmd.Mech);
@@ -52,15 +59,17 @@ namespace NoWebGame.Combat.Casting
             if (!_resolver) { reason = "MissingTargetResolver"; return false; }
             if (cmd.Mech is DetectMechanism detect)
             {
-                target = _resolver.Detect(cmd.Caster, detect, cmd.Trace).Target;
+                var detection = _resolver.Detect(cmd.Caster, detect, cmd.Trace, cmd.WorldPoint);
+                if (detection.RequestError != null) { reason = detection.RequestError; return false; }
+                target = detection.Target;
                 mode = detect.requiredMode;
                 // 미발견을 발동 거부로 바꾸지 않습니다. 실행 시 onNotFound로 전달합니다.
                 return true;
             }
             var request = new TargetRequest(cmd.Caster, cmd.Mech.MinRange, cmd.Mech.MaxRange,
-                mode, cmd.Mask, cmd.Trace, cmd.Targeting);
+                mode, cmd.Mask, cmd.Trace, cmd.Targeting, cmd.WorldPoint);
             var result = _resolver.ResolveTarget(request);
-            if (!result.Found) { reason = "TargetNotFound"; return false; }
+            if (!result.Found) { reason = result.RequestError ?? "TargetNotFound"; return false; }
             target = result.Target;
             return true;
         }

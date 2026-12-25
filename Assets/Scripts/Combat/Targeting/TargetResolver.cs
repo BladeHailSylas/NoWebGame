@@ -2,6 +2,7 @@ using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using NoWebGame.Combat.Mechanisms;
 using NoWebGame.Entities.Core;
 using NoWebGame.Input;
+using NoWebGame.Combat.Spatial;
 using NoWebGame.Moves;
 using NoWebGame.Combat.Targeting;
 using NoWebGame.Diagnostics.Runtime;
@@ -30,8 +31,10 @@ namespace NoWebGame.Combat.Targeting
         public readonly LayerMask TargetMask;
         public readonly TargetPolicy Targeting;
         public readonly FixedVector2 CasterPos;
+        public readonly Vector2? WorldPoint;
+        public readonly Vector2 WorldOrigin;
 
-        public TargetRequest(Transform caster, float minRange, float maxRange, TargetMode mode, LayerMask targetMask, AttackTrace trace = default, TargetPolicy targeting = default)
+        public TargetRequest(Transform caster, float minRange, float maxRange, TargetMode mode, LayerMask targetMask, AttackTrace trace = default, TargetPolicy targeting = default, Vector2? worldPoint = null)
         {
             Trace = trace;
             Targeting = targeting;
@@ -40,7 +43,9 @@ namespace NoWebGame.Combat.Targeting
             MaxRange = maxRange;
             Mode = mode;
             TargetMask = targetMask;
-            CasterPos = new FixedVector2(caster.position);
+            WorldPoint = worldPoint;
+            WorldOrigin = caster.position;
+            CasterPos = new FixedVector2(WorldOrigin);
         }
     }
     /// <summary>
@@ -52,12 +57,15 @@ namespace NoWebGame.Combat.Targeting
         public readonly SkillTarget Target;
         public readonly FixedVector2 Anchor;
         public readonly bool Found;
+        // 미발견은 Detect의 정상 분기입니다. 잘못된 요청만 준비 단계에서 거절합니다.
+        public readonly string RequestError;
 
-        public TargetResolveResult(SkillTarget target, FixedVector2 anchor, bool found)
+        public TargetResolveResult(SkillTarget target, FixedVector2 anchor, bool found, string requestError = null)
         {
             Target = target;
             Anchor = anchor;
             Found = found;
+            RequestError = requestError;
         }
     }
 
@@ -73,6 +81,12 @@ namespace NoWebGame.Combat.Targeting
         public TargetResolveResult ResolveTarget(TargetRequest request)
         {
             GameplayTraceHooks.TargetQuery(request,"query");
+            if (IsReferenceMode(request.Mode)) return ResolveReference(request);
+            if (request.Mode == TargetMode.TowardsCoordinate)
+            {
+                AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} point={request.WorldPoint}");
+                return ResolvePoint(request, request.WorldPoint);
+            }
             if (request.Targeting.IsRelative) return ResolveRelative(request);
             AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} queryLayers={request.TargetMask.value} min={request.MinRange} max={request.MaxRange}");
             switch (request.Mode)
@@ -87,7 +101,6 @@ namespace NoWebGame.Combat.Targeting
                     return ResolveTowardsCursor(request);
                 }
                 case TargetMode.TowardsMovement:
-                case TargetMode.TowardsCoordinate:
                 {
                     return new TargetResolveResult(default, request.CasterPos, false);
                 }
@@ -102,6 +115,39 @@ namespace NoWebGame.Combat.Targeting
                 }
             }
         }
+        private static bool IsReferenceMode(TargetMode mode) =>
+            mode is TargetMode.TowardsCaster or TargetMode.TowardsOwner;
+
+        // 일반 Chain은 최초 시전자를 그대로 전달합니다. 거리·커서·물리 탐색은 필요하지 않습니다.
+        private static TargetResolveResult ResolveReference(TargetRequest request)
+        {
+            TargetResolveResult Reject(string reason, bool invalid = false, Entity candidate = null)
+            {
+                GameplayTraceHooks.TargetQuery(request, "rejected", reason, candidate);
+                AttackLog.Write(request.Trace, "TargetRejected", $"mode={request.Mode} reason={reason}");
+                return new TargetResolveResult(default, request.CasterPos, false, invalid ? reason : null);
+            }
+
+            AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} relations={request.Targeting.Relations}");
+            if (!request.Targeting.IsValid) return Reject("InvalidReferencePolicy", true);
+            var caster = TargetPolicy.EntityOf(request.Caster);
+            if (!caster || !caster.isActiveAndEnabled) return Reject("InvalidCaster", true);
+
+            var target = caster;
+            if (request.Mode == TargetMode.TowardsOwner)
+            {
+                // 소유권은 한 단계만 따라갑니다. 소유자가 없어도 자기 자신으로 대체하지 않습니다.
+                if (!caster.Owner) return Reject("OwnerMissing");
+                target = TargetPolicy.EntityOf(caster.Owner);
+                if (!target || target == caster) return Reject("InvalidOwner", true);
+            }
+            if (!EntityIdentity.IsValid(target)) return Reject("InvalidEntity", candidate: target);
+            if (!request.Targeting.Allows(request.Caster, target)) return Reject("RelationDenied", candidate: target);
+            GameplayTraceHooks.TargetQuery(request, "selected", "Allowed", target);
+            AttackLog.Write(request.Trace, "TargetResolved", $"entity={AttackLog.Identity(target)}");
+            return new TargetResolveResult(SkillTarget.ForEntity(target), new FixedVector2(target.transform.position), true);
+        }
+
         private TargetResolveResult ResolveTowardsEntity(TargetRequest req)
         {
             // 커서 위치에서 Collider 검색
@@ -143,41 +189,64 @@ namespace NoWebGame.Combat.Targeting
         }
         private TargetResolveResult ResolveTowardsCursor(TargetRequest req)
         {
-            // 1. 커서 월드 좌표 획득
-            if (!cursorResolver.TryGetCursorWorld(out var cursorWorld, out _))
+            if (!cursorResolver || !cursorResolver.TryGetCursorWorld(out var cursorWorld, out _))
             {
-                GameplayTraceHooks.TargetQuery(req,"rejected","CursorUnavailable");
+                GameplayTraceHooks.TargetQuery(req, "rejected", "CursorUnavailable");
                 AttackLog.Write(req.Trace, "TargetRejected", "reason=CursorUnavailable");
-
                 return new TargetResolveResult(default, req.CasterPos, false);
             }
-
-            var casterPos = req.CasterPos.AsVector2;
-            var toCursor = cursorWorld - casterPos;
-            var distance = toCursor.magnitude;
-
-            // 2. 최소 사거리 검사
-            if (distance < req.MinRange)
-            {
-                //if (debugLog) Debug.Log($"[TargetResolver] 커서가 최소 사거리보다 가까움 ({distance:F2})");
-                distance = req.MinRange;
-            }
-
-            // 3. 방향 계산
-            var direction = toCursor.normalized;
-
-            // 4. 최종 Anchor 위치 결정
-            var anchorPos =
-                distance > req.MaxRange
-                    ? casterPos + direction * req.MaxRange
-                    : cursorWorld;
-            // 좌표는 GameObject를 빌리지 않고 고정 값으로 전달합니다.
-            return new TargetResolveResult(SkillTarget.At(anchorPos), new FixedVector2(anchorPos), true);
+            return ResolvePoint(req, cursorWorld);
         }
 
-        public TargetResolveResult Detect(Transform caster, DetectMechanism detect, AttackTrace trace = default)
+        private static TargetResolveResult ResolvePoint(TargetRequest req, Vector2? point)
         {
-            var request = new TargetRequest(caster, detect.MinRange, detect.MaxRange, detect.requiredMode, detect.Mask, trace, detect.Targeting);
+            var result = SelectWorldPoint(req.Mode, req.WorldOrigin, point, req.MinRange, req.MaxRange, out var reason);
+            GameplayTraceHooks.TargetQuery(req, result.Found ? "selected" : "rejected", reason,
+                point: point.HasValue && BasePositionResolver.Finite(point.Value) ? point : null);
+            AttackLog.Write(req.Trace, result.Found ? "TargetResolved" : "TargetRejected", $"mode={req.Mode} reason={reason}");
+            return result;
+        }
+
+        // 좌표는 요청한 점을 그대로 사용합니다. 커서만 허용 거리로 보정합니다.
+        // 동일점 판정 전에 FixedVector2로 반올림하면 없는 방향이 생길 수 있습니다.
+        internal static TargetResolveResult SelectWorldPoint(TargetMode mode, Vector2 origin, Vector2? point,
+            float min, float max, out string reason)
+        {
+            reason = null;
+            var selected = point.GetValueOrDefault();
+            if (!EntityAttackSelection.ValidRange(min, max)) reason = "InvalidRange";
+            else if (!point.HasValue) reason = "MissingCoordinate";
+            else if (!BasePositionResolver.Finite(origin) || !BasePositionResolver.Finite(selected))
+                reason = "NonFiniteCoordinate";
+            else
+            {
+                var delta = selected - origin;
+                var distance = delta.magnitude;
+                if (!BasePositionResolver.Finite(distance)) reason = "NonFiniteDistance";
+                else if (distance < min || distance > max)
+                {
+                    if (mode == TargetMode.TowardsCoordinate) reason = "CoordinateOutOfRange";
+                    else if (distance == 0f) reason = "CursorDirectionUndefined";
+                    else selected = origin + delta / distance * Mathf.Clamp(distance, min, max);
+                }
+            }
+            if (reason != null)
+            {
+                // 방향 없는 커서는 정상 미발견입니다. 잘못된 명시 좌표는 Detect도 거절합니다.
+                var error = reason == "CursorDirectionUndefined" ? null : reason;
+                return new TargetResolveResult(default, default, false, error);
+            }
+            reason = "Allowed";
+            return new TargetResolveResult(SkillTarget.At(selected), new FixedVector2(selected), true);
+        }
+
+        public TargetResolveResult Detect(Transform caster, DetectMechanism detect, AttackTrace trace = default,
+            Vector2? worldPoint = null)
+        {
+            var request = new TargetRequest(caster, detect.MinRange, detect.MaxRange, detect.requiredMode,
+                detect.Mask, trace, detect.Targeting, worldPoint);
+            // 공통 진입점이 query를 기록하므로 중복 기록하지 않습니다.
+            if (IsReferenceMode(request.Mode) || request.Mode == TargetMode.TowardsCoordinate) return ResolveTarget(request);
             GameplayTraceHooks.TargetQuery(request,"query");
             if (request.Targeting.IsRelative) return ResolveRelative(request);
             TargetResolveResult result;
@@ -196,7 +265,6 @@ namespace NoWebGame.Combat.Targeting
                 }
 
                 case TargetMode.TowardsMovement:
-                case TargetMode.TowardsCoordinate:
                 {
                     return new TargetResolveResult(default, new FixedVector2(0, 0), false);
                 }

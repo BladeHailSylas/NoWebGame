@@ -112,6 +112,10 @@ namespace ExitLab
                     onNotFound = new[] { new MechanismData { mechanism = capture } } };
                 queued.Clear();
                 runner.Activate(new SkillCommand(caster.transform, TargetMode.TowardsCoordinate, default, detect, default));
+                Check(queued.Count == 0, "missing coordinate rejects Detect before failure branch", checks);
+                // 입력 오류와 별개로 커서 공급자가 없는 정상 미발견은 자식 원점을 보존합니다.
+                detect.requiredMode = TargetMode.TowardsCursor;
+                runner.Activate(new SkillCommand(caster.transform, TargetMode.TowardsCursor, default, detect, default));
                 Check(queued.Count == 1 && queued[0].OriginCastPosition == new Vector2(10, 10) && !queued[0].Target.IsResolved,
                     "Detect failure starts and propagates snapshot", checks);
                 collector.CeaseCommand();

@@ -24,7 +24,7 @@ public partial class TargetResolver
             }
             // 좌표는 관계를 갖지 않습니다. None이어도 이동·연출 좌표는 구할 수 있습니다.
             if (request.Mode == TargetMode.TowardsCursor)
-                return cursorResolver ? ResolveTowardsCursor(request) : new TargetResolveResult(default, request.CasterPos, false);
+                return ResolveTowardsCursor(request);
             if (request.Mode == TargetMode.TowardsEntity && Camera.main)
             {
                 var point = (Vector2)Camera.main.ScreenToWorldPoint(UnityEngine.Input.mousePosition);
