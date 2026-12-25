@@ -126,6 +126,7 @@ namespace ExitLab
                 ReferenceTargets();
                 WorldPointTargets();
                 MovementTargets(resolver, context);
+                AutoDetectionTargets(resolver, context);
                 SpatialTenCycles().RequireDomainSuccess();
                 Check(Errors.Count == 0, "no runtime errors during preparation checks: " + string.Join("; ", Errors));
                 Check(true, "completed in " + (Application.isPlaying ? "PlayMode" : "EditMode"));
@@ -607,6 +608,134 @@ namespace ExitLab
             ray.ConfigureDestination(settings);
             Check(SpatialExecution.TryPrepare(atCaster, out var shifted, out _) && shifted.Destination == new Vector2(2, 1),
                 "zero range allows an independent nonzero destination");
+        }
+
+        private static void AutoDetectionTargets(TargetResolver resolver, Context context)
+        {
+            const TargetMode mode = TargetMode.AutoDetection;
+            const TargetRelationMask enemy = TargetRelationMask.Enemy;
+            TargetResolveResult Select(TargetRelationMask mask, float min = 0, float max = 3)
+            {
+                // 테스트에서만 Transform 변경을 물리 월드에 즉시 반영합니다.
+                Physics2D.SyncTransforms();
+                return resolver.ResolveTarget(new TargetRequest(_caster.transform, min, max, mode, default,
+                    targeting: new TargetPolicy(TargetPolicy.CurrentVersion, mask)));
+            }
+            void Cast()
+            {
+                Physics2D.SyncTransforms();
+                Input();
+            }
+
+            Reset();
+            var stats = context.Stats;
+            var cost = _skill.ManaCost;
+            var probe = MakeProbe();
+            var extra = Go("second collider on a different layer");
+            extra.transform.SetParent(_one.transform, false);
+            extra.AddComponent<BoxCollider2D>().isTrigger = true;
+            try
+            {
+                Check(Select(enemy).Target.Matches(_one), "Auto nearest enemy with multiple colliders");
+                Check(Select(TargetRelationMask.Self).Target.Matches(_caster), "Auto self allowed");
+                Check(Select(TargetRelationMask.Self, .1f).Found == false, "Auto self below minimum");
+                _one.gameObject.layer = _caster.gameObject.layer;
+                Check(Select(TargetRelationMask.Ally).Target.Matches(_one), "Auto ally from parent identity");
+                Check(Select(enemy).Target.Matches(_two), "Auto excludes nearer ally");
+                _one.gameObject.layer = LayerMask.NameToLayer("You");
+                Check(Select(enemy, 1, 1).Target.Matches(_one), "Auto inclusive equal limits");
+                Check(Select(enemy, 1.01f, 2).Target.Matches(_two), "Auto excludes inner candidate and includes maximum");
+                Check(!Select(enemy, 1.01f, 1.99f).Found, "Auto uses entity center even when collider overlaps");
+                _two.transform.position = Vector2.left;
+                var expected = _one.GetInstanceID() < _two.GetInstanceID() ? _one : _two;
+                Check(Select(enemy).Target.Matches(expected), "Auto tie uses smaller instance ID");
+                _one.gameObject.SetActive(false);
+                Check(Select(enemy).Target.Matches(_two), "Auto excludes inactive object");
+                _one.gameObject.SetActive(true); _one.enabled = false;
+                Check(Select(enemy).Target.Matches(_two), "Auto excludes disabled entity");
+                _one.enabled = true; _one.targetable = false;
+                Check(Select(enemy).Target.Matches(_two), "Auto excludes untargetable entity");
+                var none = Select(TargetRelationMask.None);
+                Check(!none.Found && none.RequestError == null, "Auto empty relation set is a normal miss");
+                Check(Select((TargetRelationMask)(-1)).RequestError != null, "Auto rejects unknown relation bits");
+                Check(Select(enemy, 3, 2).RequestError == "InvalidRange" &&
+                    Select(enemy, 0, float.NaN).RequestError == "InvalidRange", "Auto rejects invalid ranges");
+
+                Reset();
+                context.RegisterStats(new StatsBridge(context, new BaseStatsContainer(100, 0, 100, 0, 100, 0, 0)));
+                _skill.ManaCost = 10;
+                Bind(probe, mode);
+                _one.transform.position = _two.transform.position = Vector2.right * 9;
+                Cast();
+                Check(Queued.Count == 0 && !_attacker.IsPending(SkillSlot.Attack) && context.Stats.Stats.Mana == 100,
+                    "Auto ordinary miss has no reservation or cost");
+                Reset(); Bind(new ProjectileMechanism(), mode); Cast();
+                Check(Queued.Count == 0 && context.Stats.Stats.Mana == 100, "Auto rejects legacy root without cost");
+
+                Reset(); Bind(probe, mode);
+                var before = _queries;
+                Cast();
+                Check(Queued.Count == 1 && Queued[0].Target.Matches(_one) && context.Stats.Stats.Mana == 90,
+                    "Auto root commits nearest entity once");
+                _two.transform.position = Vector2.right * .5f;
+                _one.transform.position = Vector2.right * 8;
+                Physics2D.SyncTransforms(); Step(2);
+                Check(probe.Count == 1 && probe.Last.Target.Matches(_one) && _queries == before + 1,
+                    "Auto delayed root retains identity across range exit and nearer arrival");
+                Queued.Clear();
+                var child = MakeProbe();
+                SkillUtils.ActivateChain(new[] {
+                    new MechanismData { mechanism = child, mode = mode },
+                    new MechanismData { mechanism = child, mode = mode, requireRetarget = true }
+                }, probe.Last);
+                Check(Queued.Count == 2 && !Queued[1].Target.IsResolved, "Auto retarget deferred until execution");
+                before = _queries;
+                _runner.Activate(Queued[0]);
+                Check(child.Last.Target.Matches(_one) && _queries == before, "Auto inherited child skips query");
+                _runner.Activate(Queued[1]);
+                Check(child.Last.Target.Matches(_two) && _queries == before + 1, "Auto retarget selects current nearest once");
+
+                Reset();
+                var transient = Entity("destroyed after selection", "You", Vector2.right * .5f);
+                Cast();
+                Check(Queued.Count == 1 && Queued[0].Target.Matches(transient), "Auto selects transient entity");
+                Object.DestroyImmediate(transient.gameObject);
+                Step(2);
+                Check(probe.Count == 1, "Auto destroyed target aborts without replacement");
+
+                Reset();
+                var miss = MakeProbe();
+                var gate = new DetectMechanism { requiredMode = mode,
+                    onDetected = new[] { new MechanismData { mechanism = child } },
+                    onNotFound = new[] { new MechanismData { mechanism = miss } } };
+                Bind(gate, TargetMode.TowardsSelf);
+                var remaining = context.Stats.Stats.Mana;
+                Cast();
+                Check(Queued.Count == 0 && context.Stats.Stats.Mana == remaining, "Auto Detect rejects legacy policy");
+                Reset(); gate.ConfigureRelativeTargets(enemy);
+                JsonUtility.FromJsonOverwrite("{\"minRange\":4000,\"maxRange\":3000}", gate);
+                Cast();
+                Check(Queued.Count == 0 && context.Stats.Stats.Mana == remaining, "Auto Detect rejects inverted range");
+                Reset(); JsonUtility.FromJsonOverwrite("{\"minRange\":0}", gate);
+                _one.targetable = _two.targetable = false;
+                Cast();
+                Check(Queued.Count == 1 && !Queued[0].Target.IsResolved, "Auto Detect admits normal miss");
+                _one.targetable = _two.targetable = true; Queued.Clear(); Step(1);
+                Check(Queued.Count == 1 && ReferenceEquals(Queued[0].Mech, miss), "Auto Detect keeps initial miss");
+                Reset(); Cast(); Queued.Clear(); _one.targetable = false; Step(1);
+                Check(Queued.Count == 1 && ReferenceEquals(Queued[0].Mech, miss) && Queued[0].Target.Matches(_one),
+                    "Auto Detect lost target follows failure branch without replacement");
+                Reset(); Cast(); Queued.Clear(); _two.transform.position = Vector2.right * .5f;
+                Physics2D.SyncTransforms(); Step(1);
+                Check(Queued.Count == 1 && ReferenceEquals(Queued[0].Mech, child) && Queued[0].Target.Matches(_one),
+                    "Auto Detect retains selected target on success");
+            }
+            finally
+            {
+                Object.DestroyImmediate(extra);
+                _one.enabled = true; _two.targetable = true;
+                Reset(); context.RegisterStats(stats); _skill.ManaCost = cost;
+            }
         }
 
         private static Probe MakeProbe()

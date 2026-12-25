@@ -84,7 +84,7 @@ namespace NoWebGame.Combat.Targeting
         public TargetResolveResult ResolveTarget(TargetRequest request)
         {
             GameplayTraceHooks.TargetQuery(request,"query");
-            if (IsReferenceMode(request.Mode)) return ResolveReference(request);
+            if (UsesEntitySelection(request.Mode)) return ResolveEntitySelection(request);
             if (request.Mode == TargetMode.TowardsMovement) return ResolveMovement(request);
             if (request.Mode == TargetMode.TowardsCoordinate)
             {
@@ -115,11 +115,11 @@ namespace NoWebGame.Combat.Targeting
                 }
             }
         }
-        private static bool IsReferenceMode(TargetMode mode) =>
-            mode is TargetMode.TowardsCaster or TargetMode.TowardsOwner;
+        private static bool UsesEntitySelection(TargetMode mode) =>
+            mode is TargetMode.TowardsCaster or TargetMode.TowardsOwner or TargetMode.AutoDetection;
 
-        // 일반 Chain은 최초 시전자를 그대로 전달합니다. 거리·커서·물리 탐색은 필요하지 않습니다.
-        private static TargetResolveResult ResolveReference(TargetRequest request)
+        // 일반 명령과 Detect는 같은 상대 정책과 시전자 검사를 거칩니다.
+        private static TargetResolveResult ResolveEntitySelection(TargetRequest request)
         {
             TargetResolveResult Reject(string reason, bool invalid = false, Entity candidate = null)
             {
@@ -129,12 +129,23 @@ namespace NoWebGame.Combat.Targeting
             }
 
             AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} relations={request.Targeting.Relations}");
-            if (!request.Targeting.IsValid) return Reject("InvalidReferencePolicy", true);
+            var automatic = request.Mode == TargetMode.AutoDetection;
+            if (!request.Targeting.IsValid)
+                return Reject(automatic ? "InvalidAutoDetectionPolicy" : "InvalidReferencePolicy", true);
             var caster = TargetPolicy.EntityOf(request.Caster);
             if (!caster || !caster.isActiveAndEnabled) return Reject("InvalidCaster", true);
 
             var target = caster;
-            if (request.Mode == TargetMode.TowardsOwner)
+            if (automatic)
+            {
+                // FindNearest는 설정 오류와 후보 부재 모두 null을 반환하므로 범위를 먼저 검증합니다.
+                if (!EntityAttackSelection.ValidRange(request.MinRange, request.MaxRange))
+                    return Reject("InvalidRange", true);
+                target = EntityAttackSelection.FindNearest(caster, request.Targeting.Relations,
+                    request.MinRange, request.MaxRange);
+                if (!target) return Reject("NoCandidate");
+            }
+            else if (request.Mode == TargetMode.TowardsOwner)
             {
                 // 소유권은 한 단계만 따라갑니다. 소유자가 없어도 자기 자신으로 대체하지 않습니다.
                 if (!caster.Owner) return Reject("OwnerMissing");
@@ -274,7 +285,7 @@ namespace NoWebGame.Combat.Targeting
             var request = new TargetRequest(caster, detect.MinRange, detect.MaxRange, detect.requiredMode,
                 detect.Mask, trace, detect.Targeting, worldPoint);
             // 공통 진입점이 query를 기록하므로 중복 기록하지 않습니다.
-            if (IsReferenceMode(request.Mode) || request.Mode is TargetMode.TowardsCoordinate or TargetMode.TowardsMovement)
+            if (UsesEntitySelection(request.Mode) || request.Mode is TargetMode.TowardsCoordinate or TargetMode.TowardsMovement)
                 return ResolveTarget(request);
             GameplayTraceHooks.TargetQuery(request,"query");
             if (request.Targeting.IsRelative) return ResolveRelative(request);
