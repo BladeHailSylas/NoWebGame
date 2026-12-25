@@ -48,6 +48,7 @@ namespace NoWebGame.Combat.Casting
             { ObserveRejected(cmd,"RootNotDispatched"); AttackLog.Write(cmd.Trace, "ExecutionRejected", "reason=RootNotDispatched"); return false; }
             SkillTarget target;
             TargetMode mode;
+            var offset = cmd.MovementOffset;
             if (cmd.Preparation == CastPreparationState.RootTargetPrepared)
             {
                 var validationReason = CastPreparation.ValidatePrepared(cmd);
@@ -56,11 +57,23 @@ namespace NoWebGame.Combat.Casting
                 target = cmd.Target;
                 mode = cmd.TargetMode;
             }
-            else if (!_preparation.TryResolveDeferred(cmd, out target, out mode, out var reason))
+            else if (!_preparation.TryResolveDeferred(cmd, out target, out mode, out offset, out var reason))
             {
                 ObserveRejected(cmd,reason);
                 AttackLog.Write(cmd.Trace, "ExecutionRejected", $"reason={reason}");
                 cmd.Commit?.Aborted(reason); return false;
+            }
+            // Deferred는 방금 선택한 점이 최종점입니다. 준비된 Root만 현재 위치로 옮깁니다.
+            if (cmd.Preparation == CastPreparationState.RootTargetPrepared && offset.HasValue)
+            {
+                var point = (Vector2)cmd.Caster.position + offset.Value;
+                if (!Spatial.BasePositionResolver.Finite(point))
+                {
+                    ObserveRejected(cmd, "NonFiniteMovementTarget");
+                    cmd.Commit?.Aborted("NonFiniteMovementTarget");
+                    return false;
+                }
+                target = SkillTarget.At(point);
             }
             if (cmd.Preparation != CastPreparationState.RootTargetPrepared)
                 GameplayTraceHooks.Target(cmd.Trace,target,mode.ToString(),cmd.Targeting,cmd.Mask.value,"deferred");
@@ -79,7 +92,7 @@ namespace NoWebGame.Combat.Casting
             }
             AttackLog.Write(cmd.Trace, "ExecuteReturned", "effectCompletion=NotImplied");
             // 효과가 이미 실행된 뒤 표시 실패로 같은 Cast를 재실행하지 않습니다.
-            try { _displayer?.Display(cmd); }
+            try { _displayer?.Display(offset.HasValue ? cmd.WithPreparedTarget(target, mode, offset) : cmd); }
             catch (System.Exception error)
             {
                 AttackLog.Write(cmd.Trace, "DisplayException", $"type={error.GetType().Name} {cmd.Commit?.Describe()}");

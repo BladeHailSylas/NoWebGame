@@ -30,8 +30,9 @@ namespace NoWebGame.Entities.Player
     /// </summary>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "PlayerScripts.Core", "Assembly-CSharp", "PlayerEntity")]
 [DisallowMultipleComponent]
-    public sealed class PlayerEntity : Entity, ITracedStackReceiver, IEntity, IDashable, ITeleportative
+    public sealed class PlayerEntity : Entity, ITracedStackReceiver, IEntity, IDashable, ITeleportative, IMovementInputSource
     {
+        public Vector2? MovementInput => _actBridge?.MovementInput;
         [Header("Configuration")]
         [SerializeField] private CharacterSpec spec;
         [SerializeField] private TargetResolver targetResolver;

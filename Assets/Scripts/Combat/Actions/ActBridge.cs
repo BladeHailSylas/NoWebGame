@@ -15,6 +15,12 @@ using UnityEngine;
 
 namespace NoWebGame.Combat.Actions
 {
+    // 입력 공급자가 아직 초기화되지 않은 상태(null)와 정지 입력(0)을 구분합니다.
+    public interface IMovementInputSource
+    {
+        Vector2? MovementInput { get; }
+    }
+
     /// <summary>
     /// Pure C# binder that stores the latest player input values and routes them to
     /// the appropriate player modules. The actual Unity input callbacks are
@@ -26,6 +32,7 @@ namespace NoWebGame.Combat.Actions
         private readonly Mover _mover;
         private readonly Attacker _attacker;
         private Vector2 _inputVector;
+        public Vector2 MovementInput => _inputVector;
         private int _innoxiousCount;
         private int _immovableCount;
         private int _ownedInnoxiousCount;

@@ -1,5 +1,6 @@
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using NoWebGame.Combat.Mechanisms;
+using NoWebGame.Combat.Actions;
 using NoWebGame.Entities.Core;
 using NoWebGame.Input;
 using NoWebGame.Combat.Spatial;
@@ -59,13 +60,15 @@ namespace NoWebGame.Combat.Targeting
         public readonly bool Found;
         // 미발견은 Detect의 정상 분기입니다. 잘못된 요청만 준비 단계에서 거절합니다.
         public readonly string RequestError;
+        public readonly Vector2? MovementOffset;
 
-        public TargetResolveResult(SkillTarget target, FixedVector2 anchor, bool found, string requestError = null)
+        public TargetResolveResult(SkillTarget target, FixedVector2 anchor, bool found, string requestError = null, Vector2? movementOffset = null)
         {
             Target = target;
             Anchor = anchor;
             Found = found;
             RequestError = requestError;
+            MovementOffset = movementOffset;
         }
     }
 
@@ -82,6 +85,7 @@ namespace NoWebGame.Combat.Targeting
         {
             GameplayTraceHooks.TargetQuery(request,"query");
             if (IsReferenceMode(request.Mode)) return ResolveReference(request);
+            if (request.Mode == TargetMode.TowardsMovement) return ResolveMovement(request);
             if (request.Mode == TargetMode.TowardsCoordinate)
             {
                 AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} point={request.WorldPoint}");
@@ -99,10 +103,6 @@ namespace NoWebGame.Combat.Targeting
                 case TargetMode.TowardsCursor:
                 {
                     return ResolveTowardsCursor(request);
-                }
-                case TargetMode.TowardsMovement:
-                {
-                    return new TargetResolveResult(default, request.CasterPos, false);
                 }
                 case TargetMode.TowardsSelf:
                 {
@@ -198,6 +198,34 @@ namespace NoWebGame.Combat.Targeting
             return ResolvePoint(req, cursorWorld);
         }
 
+        private static TargetResolveResult ResolveMovement(TargetRequest req)
+        {
+            AttackLog.Write(req.Trace, "TargetQuery", $"mode={req.Mode} max={req.MaxRange}");
+            TargetResolveResult Reject(string reason, bool miss = false)
+            {
+                GameplayTraceHooks.TargetQuery(req, "rejected", reason);
+                AttackLog.Write(req.Trace, "TargetRejected", $"reason={reason}");
+                return new TargetResolveResult(default, req.CasterPos, false, miss ? null : reason);
+            }
+
+            if (!EntityAttackSelection.ValidRange(req.MinRange, req.MaxRange)) return Reject("InvalidRange");
+            var input = req.Caster.GetComponent<IMovementInputSource>()?.MovementInput;
+            if (!input.HasValue) return Reject("MovementInputUnavailable");
+            var direction = input.Value;
+            if (!BasePositionResolver.Finite(direction) || !BasePositionResolver.Finite(direction.sqrMagnitude))
+                return Reject("NonFiniteMovementInput");
+            // Mover와 동일한 정지 기준입니다. 속도와 아날로그 강도는 거리에 관여하지 않습니다.
+            if (direction.sqrMagnitude <= 1e-6f) return Reject("MovementStopped", miss: true);
+
+            // 0 사거리도 유효합니다. 실제 방향이 필요한지는 Destination 처리 후에 결정됩니다.
+            var offset = direction.normalized * req.MaxRange;
+            var point = req.WorldOrigin + offset;
+            if (!BasePositionResolver.Finite(point)) return Reject("NonFiniteMovementTarget");
+            GameplayTraceHooks.TargetQuery(req, "selected", "Allowed", point: point);
+            AttackLog.Write(req.Trace, "TargetResolved", $"mode={req.Mode} offset={offset} point={point}");
+            return new TargetResolveResult(SkillTarget.At(point), new FixedVector2(point), true, movementOffset: offset);
+        }
+
         private static TargetResolveResult ResolvePoint(TargetRequest req, Vector2? point)
         {
             var result = SelectWorldPoint(req.Mode, req.WorldOrigin, point, req.MinRange, req.MaxRange, out var reason);
@@ -246,7 +274,8 @@ namespace NoWebGame.Combat.Targeting
             var request = new TargetRequest(caster, detect.MinRange, detect.MaxRange, detect.requiredMode,
                 detect.Mask, trace, detect.Targeting, worldPoint);
             // 공통 진입점이 query를 기록하므로 중복 기록하지 않습니다.
-            if (IsReferenceMode(request.Mode) || request.Mode == TargetMode.TowardsCoordinate) return ResolveTarget(request);
+            if (IsReferenceMode(request.Mode) || request.Mode is TargetMode.TowardsCoordinate or TargetMode.TowardsMovement)
+                return ResolveTarget(request);
             GameplayTraceHooks.TargetQuery(request,"query");
             if (request.Targeting.IsRelative) return ResolveRelative(request);
             TargetResolveResult result;
@@ -264,10 +293,6 @@ namespace NoWebGame.Combat.Targeting
                     break;
                 }
 
-                case TargetMode.TowardsMovement:
-                {
-                    return new TargetResolveResult(default, new FixedVector2(0, 0), false);
-                }
                 default:
                 {
                     AttackLog.Write(request.Trace, "TargetRejected", $"reason=UnsupportedMode mode={request.Mode}");

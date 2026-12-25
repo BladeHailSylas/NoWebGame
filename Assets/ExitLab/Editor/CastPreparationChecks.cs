@@ -1,4 +1,6 @@
 using NoWebGame.Characters;
+using NoWebGame.Combat.Actions;
+using NoWebGame.Entities.Player;
 using NoWebGame.Combat.Definitions;
 using NoWebGame.Combat.Mechanisms;
 using NoWebGame.Input;
@@ -123,6 +125,7 @@ namespace ExitLab
                 RootModeSource();
                 ReferenceTargets();
                 WorldPointTargets();
+                MovementTargets(resolver, context);
                 SpatialTenCycles().RequireDomainSuccess();
                 Check(Errors.Count == 0, "no runtime errors during preparation checks: " + string.Join("; ", Errors));
                 Check(true, "completed in " + (Application.isPlaying ? "PlayMode" : "EditMode"));
@@ -421,6 +424,189 @@ namespace ExitLab
                     Vector2.Distance(anchor, Vector2.right * sample.Item2) < .001f, "cursor clamps actual point " + sample);
             }
             Reset();
+        }
+
+        private sealed class MovementDisplay : NoWebGame.Combat.Presentation.IEffectDisplayer
+        {
+            public SkillCommand Last;
+            public void Display(SkillCommand cmd) => Last = cmd;
+        }
+
+        private static void MovementTargets(TargetResolver resolver, Context context)
+        {
+            const TargetMode mode = TargetMode.TowardsMovement;
+            Reset();
+            var probe = MakeProbe();
+            JsonUtility.FromJsonOverwrite("{\"maxRange\":5000}", probe);
+            Bind(probe, mode);
+            var stats = context.Stats;
+            var cost = _skill.ManaCost;
+            try
+            {
+                context.RegisterStats(new StatsBridge(context, new BaseStatsContainer(100, 0, 100, 0, 100, 0, 0)));
+                _skill.ManaCost = 10;
+                foreach (var input in new Vector2?[] { null, Vector2.zero, Vector2.right * .0005f, new Vector2(float.NaN, 0) })
+                {
+                    Reset(); _caster.MovementInput = input; Input();
+                    Check(Queued.Count == 0 && !_attacker.IsPending(SkillSlot.Attack) && context.Stats.Stats.Mana == 100,
+                        "unavailable, stationary or invalid movement never commits: " + input);
+                }
+                Reset();
+                _caster.MovementInput = Vector2.right * .2f;
+                var before = _queries;
+                Input();
+                Check(Queued.Count == 1 && Queued[0].Commit != null && Queued[0].MovementOffset == new Vector2(5, 0)
+                    && Queued[0].Target.Equals(SkillTarget.At(new Vector2(5, 0))) && context.Stats.Stats.Mana == 90,
+                    "analog magnitude does not scale committed range");
+                _caster.transform.position = Vector2.up * 2;
+                _caster.MovementInput = Vector2.up;
+                JsonUtility.FromJsonOverwrite("{\"maxRange\":9000}", probe);
+                Step(2);
+                Check(probe.Count == 1 && probe.Last.Destination == new Vector2(5, 2) && _queries == before + 1,
+                    "delayed movement uses current origin, original direction and range, one query");
+
+                var child = MakeProbe();
+                Queued.Clear();
+                SkillUtils.ActivateChain(new[] {
+                    new MechanismData { mechanism = child, mode = mode },
+                    new MechanismData { mechanism = child, mode = mode, requireRetarget = true }
+                }, probe.Last);
+                Check(Queued.Count == 2 && !Queued[0].MovementOffset.HasValue && !Queued[1].MovementOffset.HasValue,
+                    "children never inherit a parent offset");
+                _caster.transform.position = Vector2.up * 4;
+                _runner.Activate(Queued[0]);
+                Check(child.Last.Destination == new Vector2(5, 2), "inherited movement target stays fixed");
+                _runner.Activate(Queued[1]);
+                Check(child.Last.Destination == new Vector2(0, 7), "retarget uses child range and current input");
+
+                Reset();
+                var switcher = new SwitchMechanism { cases = Array.Empty<SwitchCase>(),
+                    defaultFollowUp = new MechanismData { mechanism = child, mode = mode } };
+                JsonUtility.FromJsonOverwrite("{\"maxRange\":3000,\"delayTicks\":2}", switcher);
+                Bind(switcher, mode); Input();
+                Check(Queued.Count == 1 && Queued[0].SwitchSelection != null && Queued[0].MovementOffset == Vector2.up * 3,
+                    "Switch selection and commit preserve offset");
+                _caster.MovementInput = Vector2.zero;
+                _caster.transform.position = Vector2.right;
+                Step(2);
+                Check(Queued.Count == 2 && Queued[1].Target.Equals(SkillTarget.At(new Vector2(1, 3))),
+                    "Switch branch inherits execution point");
+                Reset();
+                var gate = new DetectMechanism { requiredMode = mode,
+                    onNotFound = new[] { new MechanismData { mechanism = child } } };
+                JsonUtility.FromJsonOverwrite("{\"maxRange\":3000}", gate);
+                Bind(gate, TargetMode.TowardsSelf);
+                _caster.MovementInput = new Vector2(float.PositiveInfinity, 0); Input();
+                Check(Queued.Count == 0, "Detect rejects nonfinite input");
+                Reset(); _caster.MovementInput = Vector2.zero; Input();
+                Check(Queued.Count == 1 && !Queued[0].Target.IsResolved, "stationary Detect admits a miss");
+                Queued.Clear(); _caster.MovementInput = Vector2.right; Step(1);
+                Check(Queued.Count == 1 && ReferenceEquals(Queued[0].Mech, child), "stationary miss never reselects");
+
+                Reset();
+                var display = new MovementDisplay();
+                var runner = new SkillRunner(resolver, display);
+                var request = new SkillCommand(_caster.transform, mode, default, child, default);
+                Check(runner.TryPrepareRoot(request, out var ready, out _), "prepare display probe");
+                _one.MovementInput = Vector2.left;
+                Check(resolver.ResolveTarget(new TargetRequest(_one.transform, 0, 3, mode, default)).MovementOffset == Vector2.left * 3,
+                    "independent caster input");
+                _caster.transform.position = Vector2.up;
+                _caster.MovementInput = Vector2.down;
+                runner.Activate(ready);
+                Check(display.Last.Target.Equals(SkillTarget.At(new Vector2(3, 1))) && display.Last.Target.Equals(child.Last.Target),
+                    "display and mechanism share final point");
+                runner.Activate(request);
+                Check(display.Last.Target.Equals(SkillTarget.At(new Vector2(0, -2))), "deferred display uses fresh selection");
+                Check(resolver.ResolveTarget(new TargetRequest(_caster.transform, 2, 1, mode, default)).RequestError == "InvalidRange",
+                    "reject inverted range");
+                Check(resolver.ResolveTarget(new TargetRequest(_camera.transform, 0, 1, mode, default)).RequestError == "MovementInputUnavailable",
+                    "no global input fallback");
+                var zero = resolver.ResolveTarget(new TargetRequest(_caster.transform, 0, 0, mode, default));
+                Check(zero.Found && zero.MovementOffset == Vector2.zero && zero.Target.Equals(SkillTarget.At(Vector2.up)),
+                    "zero range is distinct from missing input");
+                MovementSpatial(child.Last.Target, zero.Target);
+                MovementRestrictions(resolver);
+
+                // 같은 예상점이라도 서로 다른 실행 변위를 가진 명령은 구분해야 합니다.
+                _caster.transform.position = Vector2.right * 6;
+                _caster.MovementInput = Vector2.left;
+                Check(runner.TryPrepareRoot(request, out var opposite, out _) && opposite.Target.Equals(ready.Target)
+                    && !ready.Equals(opposite) && new HashSet<SkillCommand> { ready, opposite }.Count == 2,
+                    "equal predicted points with opposite offsets remain distinct");
+                Reset();
+                _caster.MovementInput = Vector2.right;
+                var coordinate = new SkillCommand(_caster.transform, TargetMode.TowardsCoordinate, default, probe,
+                    default, worldPoint: new Vector2(5, 0));
+                Check(runner.TryPrepareRoot(coordinate, out var fixedPoint, out _) && !fixedPoint.MovementOffset.HasValue,
+                    "coordinate never acquires movement offset");
+                _caster.transform.position = Vector2.up * 2;
+                _caster.MovementInput = Vector2.up;
+                runner.Activate(fixedPoint);
+                Check(probe.Last.Destination == new Vector2(5, 0), "coordinate remains fixed after identical movement");
+
+                Reset();
+                gate.onDetected = new[] { new MechanismData { mechanism = child, mode = mode } };
+                Bind(gate, TargetMode.TowardsSelf);
+                _caster.MovementInput = null; Input();
+                Check(Queued.Count == 0, "Detect rejects an unavailable provider");
+                Reset(); _caster.MovementInput = Vector2.right; Input();
+                Check(Queued.Count == 1 && Queued[0].MovementOffset == Vector2.right * 3, "Detect captures movement");
+                Queued.Clear(); _caster.MovementInput = Vector2.zero;
+                _caster.transform.position = Vector2.up;
+                Step(1);
+                Check(Queued.Count == 1 && Queued[0].Target.Equals(SkillTarget.At(new Vector2(3, 1))),
+                    "Detect success uses the final point without resampling");
+            }
+            finally
+            {
+                Reset(); _caster.MovementInput = _one.MovementInput = null;
+                context.RegisterStats(stats); _skill.ManaCost = cost;
+            }
+        }
+
+        private static void MovementRestrictions(TargetResolver resolver)
+        {
+            // 비활성 상태에서 의존성만 주입해 실제 Player 입력 경로와 CC를 물리 이동 없이 검사합니다.
+            var go = Go("rooted movement source");
+            go.SetActive(false);
+            var player = go.AddComponent<PlayerEntity>();
+            var bridge = new ActBridge(null, null);
+            typeof(PlayerEntity).GetField("_actBridge", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(player, bridge);
+            bridge.SetMovementInput(Vector2.up);
+            bridge.ApplyCC(new CCData(EffectType.Rooted, 1));
+            var query = new TargetRequest(player.transform, 0, 5, TargetMode.TowardsMovement, default);
+            Check(!bridge.CanMove && bridge.CanAttack && resolver.ResolveTarget(query).MovementOffset == Vector2.up * 5,
+                "rooted player uses bridge input despite no physical motion");
+            bridge.ApplyCC(new CCData(EffectType.Stunned, 1));
+            Check(!bridge.CanAttack, "movement targeting does not unlock stunned attacks");
+            bridge.ClearMovementInput();
+            var stopped = resolver.ResolveTarget(query);
+            Check(!stopped.Found && stopped.RequestError == null, "cleared input never reuses the last direction");
+        }
+
+        private static void MovementSpatial(SkillTarget final, SkillTarget zero)
+        {
+            // 실제 프리팹 생성 전 공통 공간 계약을 검사합니다.
+            var settings = new DestinationSettings { mode = DestinationMode.BasePosition,
+                position = new BasePositionData { anchor = BasePositionAnchor.InputTargetPosition } };
+            foreach (var mech in new NewMechanism[] { new DashMechanism(), new TeleportMechanism(),
+                new ProjectileMechanism(), new AreaMechanism() })
+            {
+                mech.ConfigureDestination(settings);
+                var ctx = new CastContext(mech, _caster.transform, final, default, TargetMode.TowardsMovement);
+                Check(SpatialExecution.TryPrepare(ctx, out var prepared, out _) && prepared.Destination == new Vector2(0, -2),
+                    "movement destination " + mech.GetType().Name);
+            }
+            var ray = new RayMechanism();
+            ray.ConfigureDestination(settings);
+            var atCaster = new CastContext(ray, _caster.transform, zero, default, TargetMode.TowardsMovement);
+            Check(!SpatialExecution.TryPrepare(atCaster, out _, out var failure) && failure == SpatialFailure.SpatialDirectionUndefined,
+                "zero directional destination retains spatial rejection");
+            settings.position.distance = 2;
+            ray.ConfigureDestination(settings);
+            Check(SpatialExecution.TryPrepare(atCaster, out var shifted, out _) && shifted.Destination == new Vector2(2, 1),
+                "zero range allows an independent nonzero destination");
         }
 
         private static Probe MakeProbe()

@@ -30,16 +30,16 @@ namespace NoWebGame.Combat.Casting
             prepared = request;
             if (request.Preparation == CastPreparationState.RootTargetPrepared)
             { reason = "AlreadyPrepared"; return true; }
-            if (!TryResolveDeferred(request, out var target, out var mode, out reason)) return false;
-            prepared = request.WithPreparedTarget(target, mode);
+            if (!TryResolveDeferred(request, out var target, out var mode, out var offset, out reason)) return false;
+            prepared = request.WithPreparedTarget(target, mode, offset);
             GameplayTraceHooks.Target(prepared.Trace,target,mode.ToString(),prepared.Targeting,prepared.Mask.value,"root");
             AttackLog.Write(prepared.Trace, "TargetPrepared", $"target={target} mode={mode} origin=Deferred commit=NotPerformed");
             return true;
         }
 
-        internal bool TryResolveDeferred(in SkillCommand cmd, out SkillTarget target, out TargetMode mode, out string reason)
+        internal bool TryResolveDeferred(in SkillCommand cmd, out SkillTarget target, out TargetMode mode, out UnityEngine.Vector2? offset, out string reason)
         {
-            target = cmd.Target; mode = cmd.TargetMode; reason = "Allowed";
+            offset = null; target = cmd.Target; mode = cmd.TargetMode; reason = "Allowed";
             if (!cmd.Caster || cmd.Mech == null) { reason = "MissingCasterOrMechanism"; return false; }
             // 상속된 Target은 기존 우선순위를 유지하되, 별도의 입력과 섞지 않습니다.
             var selectionMode = cmd.Mech is DetectMechanism gate ? gate.requiredMode : mode;
@@ -62,6 +62,7 @@ namespace NoWebGame.Combat.Casting
                 var detection = _resolver.Detect(cmd.Caster, detect, cmd.Trace, cmd.WorldPoint);
                 if (detection.RequestError != null) { reason = detection.RequestError; return false; }
                 target = detection.Target;
+                offset = detection.MovementOffset;
                 mode = detect.requiredMode;
                 // 미발견을 발동 거부로 바꾸지 않습니다. 실행 시 onNotFound로 전달합니다.
                 return true;
@@ -71,6 +72,7 @@ namespace NoWebGame.Combat.Casting
             var result = _resolver.ResolveTarget(request);
             if (!result.Found) { reason = result.RequestError ?? "TargetNotFound"; return false; }
             target = result.Target;
+            offset = result.MovementOffset;
             return true;
         }
 
