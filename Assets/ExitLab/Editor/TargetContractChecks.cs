@@ -66,6 +66,10 @@ namespace ExitLab
                         durationTicks = 120, callbackMode = ExitCallbackMode.Classified, timeoutPolicy = TimeoutPolicy.Interrupted,
                         onInterrupted = new List<MechanismData> { new() { targetSource = ChainTargetSource.ExitPosition,
                             mechanism = new ProjectileMechanism { lifeTick = 240 } } } } };
+                    // 이 검사는 종료 콜백 직렬화용입니다. 새 표본에는 현재 대상 정책을 지정합니다.
+                    var savedDash = (DashMechanism)data.mechanismData.mechanism;
+                    savedDash.ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
+                    ((ProjectileMechanism)savedDash.onInterrupted[0].mechanism).ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
                     EditorJsonUtility.FromJsonOverwrite(EditorJsonUtility.ToJson(data), copy);
                     var dash = (DashMechanism)copy.mechanismData.mechanism;
                     Check(dash.callbackMode == ExitCallbackMode.Classified && dash.timeoutPolicy == TimeoutPolicy.Interrupted &&

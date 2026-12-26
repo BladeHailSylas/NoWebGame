@@ -173,7 +173,10 @@ namespace ExitLab
             Check(errors.Count==0,"no unexpected runtime error",0,errors.Count);
             evidence.completed=true;evidence.Finish();evidence.RequireDomainSuccess();evidence=null;
         }
-        sealed class Probe:DummyMechanism {public int Calls;public CastContext Last;protected override void ExecuteCore(CastContext ctx){Calls++;Last=ctx;base.ExecuteCore(ctx);}}
+        sealed class Probe:DummyMechanism
+        {
+            public Probe() => ConfigureRelativeTargets(TargetRelationMask.Self);
+            public int Calls;public CastContext Last;protected override void ExecuteCore(CastContext ctx){Calls++;Last=ctx;base.ExecuteCore(ctx);}}
         internal sealed class World
         {
             public readonly List<GameObject> Objects=new();public readonly List<ScriptableObject> Definitions=new();
@@ -363,6 +366,7 @@ namespace ExitLab
             caster.ApplyStack(new StackKey(variable),Tick,3);foreach(var step in Until(()=>Stacks(caster).Storage.Has(variable)))yield return step;
             var branch=new Probe();var sw=new SwitchMechanism{cases=new[]{new SwitchCase{variable=variable,followUp=new MechanismData{mechanism=branch,mode=TargetMode.TowardsSelf}}}};
             var bindings=(Dictionary<SkillSlot,SkillBinding>)Get(Attack(caster),"_skills");
+            sw.ConfigureRelativeTargets(TargetRelationMask.Self);
             bindings[SkillSlot.Skill1]=new SkillBinding{skillData=world.Skill(sw)};
             // 자연 프레임에서 Switch 후 CC가 반드시 비행 중 적용되도록 충분한 비행 시간을 둡니다.
             var p=world.Shot(caster,target,onHit,expire,mode=="Miss"?1:mode=="CasterCC"?2:30,mode=="Miss"?5:mode=="CasterCC"?90:30);

@@ -52,12 +52,12 @@ namespace NoWebGame.Combat.Effects.Runtime
         }
         public void Init(CastContext ctx)
         {
-            if(ctx.Mech is not AreaMechanism area) return;
+            if (ctx.Mech is not AreaMechanism area || !area.Targeting.IsValid) return;
             if (!SpatialExecution.TryPrepare(ctx, out ctx, out _)) { Destroy(gameObject); return; }
             _ctx = ctx;
             _traceStarted=true; _traceEnded=false;
             GameplayTraceHooks.Effect(ctx,this,"started",null,transform.position,area.lifeTick);
-            AttackLog.Write(ctx.Trace, "AreaStarted", $"shape={areaShape?.GetType().Name} position={transform.position} queryLayers={(area.Targeting.IsRelative ? TargetPolicy.CandidateLayers : ctx.Mech.Mask.value)} relations={area.Targeting.Relations} lifeTicks={area.lifeTick}");
+            AttackLog.Write(ctx.Trace, "AreaStarted", $"shape={areaShape?.GetType().Name} position={transform.position} queryLayers={TargetPolicy.CandidateLayers} relations={area.Targeting.Relations} lifeTicks={area.lifeTick}");
             _onInterval = area.onEnter;
             _onExpire = area.onExpire;
             _limitTick = area.lifeTick;
@@ -121,8 +121,9 @@ namespace NoWebGame.Combat.Effects.Runtime
         {
             Effect();
             var policy = TargetPolicy.From(_ctx.Mech);
-            var layers = policy.UsesRelative("Area") ? TargetPolicy.CandidateLayers : _ctx.Mech.Mask.value;
-            var seen = policy.IsRelative ? new HashSet<Entity>() : null;
+            if (!policy.AcceptsVersion("Area")) return;
+            const int layers = TargetPolicy.CandidateLayers;
+            var seen = new HashSet<Entity>();
             switch (areaShape)
             {
                 case CircleArea circle:
@@ -134,19 +135,7 @@ namespace NoWebGame.Combat.Effects.Runtime
                     AttackLog.Write(_ctx.Trace, "AreaQuery", $"shape={areaShape.GetType().Name} queryLayers={layers} relations={policy.Relations} colliders={results.Length}");
                     foreach (var col in results)
                     {
-                        Entity entity;
-                        if (policy.IsRelative)
-                        {
-                            if (!RelativeHitQueries.TryAccept(_ctx, col, seen, out entity)) continue;
-                        }
-                        else col.TryGetComponent(out entity);
-                        if (entity is null)
-                        {
-                            AttackLog.Hit(_ctx, col, "RejectedNoEntityOnCollider");
-                            continue;
-                        }
-                        // OnHit FollowUp 실행
-                        if (!policy.IsRelative) AttackLog.Hit(_ctx, col, "Accepted");
+                        if (!RelativeHitQueries.TryAccept(_ctx, col, seen, out var entity)) continue;
                         SkillUtils.ActivateChain(_onInterval, _ctx, entity.transform, trigger: "_onInterval");
                     }
                     break;
@@ -161,18 +150,7 @@ namespace NoWebGame.Combat.Effects.Runtime
                     AttackLog.Write(_ctx.Trace, "AreaQuery", $"shape={areaShape.GetType().Name} queryLayers={layers} relations={policy.Relations} colliders={results.Length}");
                     foreach (var col in results)
                     {
-                        Entity entity;
-                        if (policy.IsRelative)
-                        {
-                            if (!RelativeHitQueries.TryAccept(_ctx, col, seen, out entity)) continue;
-                        }
-                        else col.TryGetComponent(out entity);
-                        if (entity is null)
-                        {
-                            AttackLog.Hit(_ctx, col, "RejectedNoEntityOnCollider");
-                            continue;
-                        }
-                        if (!policy.IsRelative) AttackLog.Hit(_ctx, col, "Accepted");
+                        if (!RelativeHitQueries.TryAccept(_ctx, col, seen, out var entity)) continue;
                         SkillUtils.ActivateChain(_onInterval, _ctx, entity.transform, trigger: "_onInterval");
                     }
                     break;

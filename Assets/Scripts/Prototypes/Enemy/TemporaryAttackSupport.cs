@@ -27,6 +27,8 @@ namespace NoWebGame.Prototypes.Enemy
 
         private static bool Visit(INewMechanism mechanism, HashSet<INewMechanism> path, out string error)
         {
+            if (!TargetPolicy.From(mechanism).IsValid)
+            { error = "임시 AI 공격과 후속 효과에 유효한 관계 정책이 필요합니다."; return false; }
             if (!path.Add(mechanism)) { error = "순환 Chain은 임시 AI에서 지원하지 않습니다."; return false; }
             var children = new List<MechanismData>();
             void Add(IEnumerable<MechanismData> list) { if (list != null) children.AddRange(list); }

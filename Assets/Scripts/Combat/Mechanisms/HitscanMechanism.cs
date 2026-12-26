@@ -28,34 +28,8 @@ namespace NoWebGame.Combat.Mechanisms
         protected override void ExecuteCore(CastContext ctx)
         {
             if (ctx.Mech is not HitscanMechanism mech) return;
-            if (!ctx.TryGetSpatialPosition(out var targetPosition))
-            {
-                return;
-            }
-
-            if (mech.Targeting.UsesRelative("Hitscan"))
-            {
-                RelativeHitQueries.Ray(ctx, mech.MaxRange, true, mech.onHit);
-                SkillUtils.ActivateChain(mech.onExpire, ctx, trigger: "onExpire");
-                return;
-            }
-            var origin = ctx.Caster != null ? (Vector2)ctx.Caster.position : Vector2.zero;
-            var direction = (targetPosition - origin).normalized;
-
-            var hit = Physics2D.Raycast(origin, direction, mech.MaxRange, mech.Mask);
-            AttackLog.Write(ctx.Trace, "HitscanQuery", $"origin={origin} direction={direction} distance={mech.MaxRange} queryLayers={mech.Mask.value}");
-            AttackLog.Hit(ctx, hit.collider, hit ? "Accepted" : "NoHit");
-            if (mech.debugDraw)
-            {
-                var c = hit ? Color.red : Color.yellow;
-                Debug.DrawRay(origin, direction * mech.MaxRange, c, 0.5f);
-            }
-
-            if (hit.collider is not null)
-            {
-                SkillUtils.ActivateChain(mech.onHit, ctx, hit.transform, trigger: "onHit");
-            }
-
+            if (!ctx.TryGetSpatialPosition(out _) || !mech.Targeting.AcceptsVersion("Hitscan")) return;
+            RelativeHitQueries.Ray(ctx, mech.MaxRange, true, mech.onHit);
             SkillUtils.ActivateChain(mech.onExpire, ctx, trigger: "onExpire");
         }
     }

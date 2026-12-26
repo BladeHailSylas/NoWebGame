@@ -80,6 +80,7 @@ namespace ExitLab
         }
         private sealed class Probe : DummyMechanism
         {
+            public Probe() => ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.Self);
             public Action Action;
             public int Calls;
             protected override void ExecuteCore(CastContext ctx) { Calls++; Action?.Invoke(); }

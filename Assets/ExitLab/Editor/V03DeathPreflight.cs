@@ -92,7 +92,7 @@ namespace ExitLab
             var buff = ScriptableObject.CreateInstance<BuffDefinition>(); definitions.Add(buff);
             buff.Type = EffectType.DamageBoost; buff.Value = 10; buff.duration = 600; buff.maxStacks = 3;
             actor.ApplyStack(new StackKey(buff), GameTime.Ticker.TickCount);
-            var pending = new DummyMechanism(); JsonUtility.FromJsonOverwrite("{\"delayTicks\":120}", pending);
+            var pending = new DummyMechanism(); pending.ConfigureRelativeTargets(TargetRelationMask.Self); JsonUtility.FromJsonOverwrite("{\"delayTicks\":120}", pending);
             var skill = (SkillData)Call("Skill", pending, TargetMode.TowardsSelf, 10);
             ((Dictionary<SkillSlot, SkillBinding>)Get(attacker, "_skills"))[SkillSlot.Skill1] = new SkillBinding { skillData = skill };
             attacker.EnqueueCast(SkillSlot.Skill1);

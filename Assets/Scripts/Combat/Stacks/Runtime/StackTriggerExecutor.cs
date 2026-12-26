@@ -2,6 +2,7 @@ using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using NoWebGame.Moves;
 using NoWebGame.Systems.Data;
 using NoWebGame.Combat.Casting;
+using NoWebGame.Combat.Targeting;
 using NoWebGame.Combat.Spatial;
 using NoWebGame.Diagnostics.Runtime;
 using System;
@@ -25,6 +26,9 @@ namespace NoWebGame.Combat.Stacks.Runtime
             {
                 if (mechanism == null)
                 { reason="MissingMechanism"; Debug.LogWarning("StackTrigger preparation rejected: MissingMechanism"); return false; }
+                // 유효하지 않은 정책은 스택을 소비하기 전에 거절합니다.
+                if (!TargetPolicy.From(mechanism).IsValid)
+                { reason = "InvalidPolicy"; return false; }
                 Vector2? origin = caster ? (Vector2)caster.position : null;
                 var input = new CastContext(mechanism, caster, null, new DamageData(DamageType.Normal, payload),
                     default, mode, originCastPosition: origin,

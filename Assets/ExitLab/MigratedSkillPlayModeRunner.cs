@@ -155,7 +155,7 @@ namespace ExitLab
                 if (skill == "SkillData 5")
                     Check(target.StackCount == 1 && target.LastApplier == caster.transform && caster.StackCount == 0,
                         label + " one opponent stack from caster");
-                Check(target.HitCount > 0 && target.LastDamage.Attacker == caster.transform && target.LastDamage.UseRelationPolicy,
+                Check(target.HitCount > 0 && target.LastDamage.Attacker == caster.transform,
                     label + " actual asset reaches opponent damage with original Caster");
                 Check(caster.HitCount == 0, label + " excludes Self");
                 if (skill == "SkillData 2" && root is ProjectileMechanism projectileRoot)

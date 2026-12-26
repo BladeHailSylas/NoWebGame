@@ -39,6 +39,8 @@ namespace ExitLab
     {
         private sealed class Record : DummyMechanism
         {
+            // 기록 노드는 전달된 결과를 관측하며 새 Entity 효과를 적용하지 않습니다.
+            public Record() => ConfigureRelativeTargets(TargetRelationMask.None);
             public int Count; public CastContext Last;
             protected override void ExecuteCore(CastContext ctx) { Count++; Last = ctx; }
         }

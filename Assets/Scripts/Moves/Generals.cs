@@ -26,7 +26,6 @@ namespace NoWebGame.Moves
     public readonly struct DamageData
     {
         public readonly AttackTrace Trace;
-        public readonly bool UseRelationPolicy;
         public readonly DamageType Type;
         public readonly int Value;
         public readonly int Attack;
@@ -34,10 +33,9 @@ namespace NoWebGame.Moves
         public readonly double Amplitude;
         public readonly Transform Attacker;
 
-        public DamageData(DamageType type, int attack, int value = 1, double apRatio = 0, double amplitude = 1, Transform attacker = null, AttackTrace trace = default, bool useRelationPolicy = false)
+        public DamageData(DamageType type, int attack, int value = 1, double apRatio = 0, double amplitude = 1, Transform attacker = null, AttackTrace trace = default)
         {
             Trace = trace;
-            UseRelationPolicy = useRelationPolicy;
             Type = type;
             Attack = attack;
             Value = value;
@@ -73,6 +71,9 @@ namespace NoWebGame.Moves
         {
             if (!ReferenceEquals(ctx.Mech, this))
             { GameplayTraceHooks.Execution(ctx,"rejected","MechanismMismatch"); AttackLog.Write(ctx.Trace, "ExecutionAborted", "reason=MechanismMismatch"); return false; }
+            // 직접 호출과 Stack 트리거도 공간 계산이나 효과 생성 전에 검증합니다.
+            if (!Targeting.IsValid)
+            { GameplayTraceHooks.Execution(ctx, "rejected", "InvalidPolicy"); return false; }
             if (!SpatialExecution.TryPrepare(ctx, out var prepared, out var failure)) { GameplayTraceHooks.Execution(ctx,"rejected",failure.ToString()); return false; }
             GameplayTraceHooks.Execution(prepared,"started");
             try { ExecuteCore(prepared); }

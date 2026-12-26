@@ -45,6 +45,7 @@ namespace ExitLab
         private static bool _expectedObserverError;
         private sealed class Probe : DummyMechanism
         {
+            public Probe() => ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.Self);
             public int Count;
             public CastContext Last;
             public Action OnExecute;
@@ -296,8 +297,10 @@ namespace ExitLab
         }
         private static SwitchMechanism Switch(VariableDefinition variable, INewMechanism branch, bool consume = true)
         {
-            return new SwitchMechanism { Consume = consume, cases = new[] { new SwitchCase { variable = variable,
+            var selection = new SwitchMechanism { Consume = consume, cases = new[] { new SwitchCase { variable = variable,
                 followUp = new MechanismData { mechanism = branch, mode = TargetMode.TowardsSelf } } } };
+            selection.ConfigureRelativeTargets(TargetRelationMask.Self);
+            return selection;
         }
         private static void SwitchCosts()
         {
@@ -354,6 +357,7 @@ namespace ExitLab
             {
                 var probe = MakeProbe(); var sw = new SwitchMechanism { cases = Array.Empty<SwitchCase>(),
                     defaultFollowUp = new MechanismData { mechanism = probe, mode = TargetMode.TowardsSelf } };
+                sw.ConfigureRelativeTargets(TargetRelationMask.Self);
                 f.Bind(sw, 10); f.Cast(SkillSlot.Attack); f.Step(2);
                 Check(probe.Count == 1 && f.Stats.Stats.Mana == 90, "Switch default branch requires no Variable and child has no root cost");
                 var def = f.Variable(); var before = f.Commands.Count;

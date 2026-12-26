@@ -29,40 +29,7 @@ namespace NoWebGame.Combat.Mechanisms
             if (ctx.Mech is not MeleeMechanism mech)
                 return;
 
-            if (mech.Targeting.UsesRelative("Melee")) { RelativeHitQueries.Melee(ctx, mech); return; }
-            var caster = ctx.Caster;
-            if (!ctx.TryGetSpatialPosition(out var target)) return;
-
-            Vector2 origin = caster.position;
-            Vector2 dir = target - (Vector2)caster.position;
-            var radius = mech.MaxRange;
-            var halfAngle = mech.angleDeg * 0.5f;
-            if (mech.effectPrefab)
-            {
-                // Init은 Mesh 변경과 소멸을 수행하므로 생성한 인스턴스에만 호출합니다.
-                var effect = UnityEngine.Object.Instantiate(mech.effectPrefab, origin, Quaternion.identity);
-                effect.Init(origin, radius, mech.angleDeg, dir.normalized);
-            }
-
-            var hits = Physics2D.OverlapCircleAll(origin, radius, mech.enemyMask);
-            AttackLog.Write(ctx.Trace, "MeleeQuery", $"origin={origin} direction={dir} radius={radius} angle={mech.angleDeg} queryLayers={mech.enemyMask.value} colliders={hits.Length}");
-            foreach (var hit in hits)
-            {
-                if (hit.transform == caster)
-                { AttackLog.Hit(ctx, hit, "RejectedCasterTransform"); continue; }
-
-                var toTarget = ((Vector2)hit.transform.position - origin).normalized;
-                if (mech.angleDeg < 360f)
-                {
-                    var angle = Vector2.Angle(dir, toTarget);
-                    if (angle > halfAngle)
-                    { AttackLog.Hit(ctx, hit, "RejectedAngle"); continue; }
-                }
-                AttackLog.Hit(ctx, hit, "Accepted");
-                SkillUtils.ActivateChain(mech.onHit, ctx, hit.transform, trigger: "onHit");
-            }
-
-            SkillUtils.ActivateChain(mech.onExpire, ctx, trigger: "onExpire");
+            if (mech.Targeting.AcceptsVersion("Melee")) RelativeHitQueries.Melee(ctx, mech);
         }
     }
 }

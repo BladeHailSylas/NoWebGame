@@ -47,6 +47,7 @@ namespace ExitLab
         private static TraceValue V(TraceRecord r,string name)=>r.values.Single(v=>v.name==name);
         private sealed class Probe:TeleportMechanism
         {
+            public Probe() => ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
             public int Count;public Action Action;
             protected override void ExecuteCore(CastContext ctx){Count++;Action?.Invoke();}
         }

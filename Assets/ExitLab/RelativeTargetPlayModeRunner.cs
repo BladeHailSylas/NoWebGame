@@ -129,10 +129,17 @@ namespace ExitLab
                     foreach (var projectile in FindObjectsByType<ProjectileEntity>(FindObjectsSortMode.None)) projectile.AfterPhysics();
                 }
                 Check(target.HitCount == (relative ? 1 : 0), label + " actual onHit DamageMechanism count");
-                Check(completed.Count == (relative ? 1 : 0) && interrupted.Count == (relative ? 0 : 1), label + " classified callback exactly once");
-                var exit = relative ? completed.Last.Exit : interrupted.Last.Exit;
-                Check(exit?.Cause == (relative ? ExitCause.TargetHit : ExitCause.TargetNotHit), label + " exact exit cause");
-                if (relative) Check(target.LastDamage.Attacker == caster.transform && target.LastDamage.UseRelationPolicy, label + " original Caster and new damage policy");
+                if (!relative)
+                {
+                    Check(completed.Count == 0 && interrupted.Count == 0, label + " rejected before callbacks");
+                    Check(!mover.LastDashResult.HasValue && rb.position == Vector2.zero &&
+                        FindObjectsByType<ProjectileEntity>(FindObjectsSortMode.None).Length == (dash ? 0 : 1),
+                        label + " no travel created");
+                    return;
+                }
+                Check(completed.Count == 1 && interrupted.Count == 0, label + " classified callback exactly once");
+                Check(completed.Last.Exit?.Cause == ExitCause.TargetHit, label + " exact exit cause");
+                Check(target.LastDamage.Attacker == caster.transform, label + " original Caster");
             }
             finally
             {

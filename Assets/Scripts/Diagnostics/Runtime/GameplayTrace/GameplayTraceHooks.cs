@@ -71,7 +71,7 @@ namespace NoWebGame.Diagnostics.Runtime.GameplayTrace
             Observe(TraceCategory.CastCommit,request.Trace,"TargetPrepared",r=> {
                 r.phase=phase;r.reason=reason;r.links.targetId=Identity(target ? target.transform : null);
                 r.values=new[]{TraceValue.Text("mode",request.Mode.ToString()),TraceValue.Integer("policyVersion",request.Targeting.Version),
-                    TraceValue.Text("relations",request.Targeting.Relations.ToString()),TraceValue.Integer("queryLayers",request.Targeting.IsRelative?TargetPolicy.CandidateLayers:request.TargetMask.value),
+                    TraceValue.Text("relations",request.Targeting.Relations.ToString()),TraceValue.Integer("queryLayers",request.Targeting.IsValid ? TargetPolicy.CandidateLayers : 0),
                     TraceValue.Number("minRange",request.MinRange),TraceValue.Number("maxRange",request.MaxRange),TraceValue.Integer("candidateCount",candidates),
                     Position("queryPoint",point,true),Position("queryPoint",point,false),new TraceValue{name="distance",kind="number",number=distance??0,known=distance.HasValue}};
             });

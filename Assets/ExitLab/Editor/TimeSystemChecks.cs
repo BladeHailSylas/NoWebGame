@@ -53,6 +53,7 @@ namespace ExitLab
         }
         private sealed class Probe : DummyMechanism
         {
+            public Probe() => ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
             public int Count;
             protected override void ExecuteCore(CastContext ctx) { Count++; }
         }
@@ -231,6 +232,7 @@ namespace ExitLab
                 manager.Tick(start + 3);
                 Check(stats.Stats.AttackDamage == 100 && act.CanAttack && act.CanMove, "Buff and CC expire across boundary at " + start);
                 var dash = new DashMechanism { durationTicks = 3, callbackMode = ExitCallbackMode.Classified };
+                dash.ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
                 var ctx = new CastContext(dash, go.transform, SkillTarget.At(new Vector2(100, 0)), default);
                 act.AddDashContract(new DashContract(ctx, 3, 60, false, false, new(), new(), false));
                 Check(mover.IsDashing, "Dash accepts long absolute deadline at " + start);

@@ -51,7 +51,7 @@ namespace NoWebGame.Movement.Travel
         }
 
         public TravelMotion(Rigidbody2D body, Collider2D collider, CastContext context, int speed,
-            bool penetrative, int walls, int enemies, Action<Entity> onHit, bool allowInitialWallSeparation = false)
+            bool penetrative, int walls, Action<Entity> onHit, bool allowInitialWallSeparation = false)
         {
             if (!SpatialExecution.TryPrepare(context, out context, out var failure))
                 throw new ArgumentException("Unprepared travel: " + failure, nameof(context));
@@ -59,7 +59,8 @@ namespace NoWebGame.Movement.Travel
             _penetrative = penetrative; _walls = walls; _onHit = onHit;
             _allowInitialWallSeparation = allowInitialWallSeparation;
             _targeting = TargetPolicy.From(context.Mech);
-            var queryLayers = _targeting.UsesRelative("Travel") ? TargetPolicy.CandidateLayers : walls | enemies;
+            if (!_targeting.AcceptsVersion("Travel")) throw new ArgumentException("InvalidPolicy", nameof(context));
+            const int queryLayers = TargetPolicy.CandidateLayers;
             _filter = new ContactFilter2D { useLayerMask = true, layerMask = queryLayers,
                 useTriggers = Physics2D.queriesHitTriggers };
             RequestedPosition = body.position;
@@ -103,7 +104,7 @@ namespace NoWebGame.Movement.Travel
                     _sweptExit = new TravelResult(ExitKind.Interrupted, ExitCause.WallBlocked, origin + delta);
                     break;
                 }
-                var entity = _targeting.IsRelative ? TargetPolicy.EntityOf(other) : EntityIdentity.FromCollider(other);
+                var entity = TargetPolicy.EntityOf(other);
                 if (!CanHit(entity)) continue;
                 RegisterHit(entity);
                 if (_context.Target.Matches(entity) || !_penetrative)
@@ -143,7 +144,7 @@ namespace NoWebGame.Movement.Travel
             _collider.Overlap(_filter, _overlaps);
             foreach (var other in _overlaps)
             {
-                var entity = _targeting.IsRelative ? TargetPolicy.EntityOf(other) : EntityIdentity.FromCollider(other);
+                var entity = TargetPolicy.EntityOf(other);
                 if (CanHit(entity) && _context.Target.Matches(entity))
                 {
                     RegisterHit(entity);
@@ -153,7 +154,7 @@ namespace NoWebGame.Movement.Travel
             if (_context.Destination.HasValue)
                 return new TravelResult(ExitKind.Completed, ExitCause.DestinationReached, _body.position);
             // 거부된 Entity에 도착해도 명중/종료를 만들지 않습니다. 기존 수명/취소 계약이 끝냅니다.
-            if (_targeting.IsRelative && !_targeting.Allows(_context.Caster, _context.Target.Entity)) return null;
+            if (!_targeting.Allows(_context.Caster, _context.Target.Entity)) return null;
             return Interrupted(ExitCause.TargetNotHit);
         }
 
@@ -194,13 +195,10 @@ namespace NoWebGame.Movement.Travel
         }
         private bool CanHit(Entity entity)
         {
-            if (!_targeting.IsRelative) return EntityIdentity.IsValid(entity) && !IsSelf(entity);
             // Dash 본체의 자기 접촉은 효과가 아닙니다. Projectile의 Caster는 Self Mask로 판단합니다.
             if (entity && entity == _collider.GetComponentInParent<Entity>(true)) return false;
             return _targeting.Allows(_context.Caster, entity);
         }
-        private bool IsSelf(Entity entity) => entity == _collider.GetComponentInParent<Entity>() ||
-            (_context.Caster && entity == _context.Caster.GetComponentInParent<Entity>());
         private bool IsWall(Collider2D other) => ((_walls >> other.gameObject.layer) & 1) != 0;
         private TravelResult Interrupted(ExitCause cause) => new(ExitKind.Interrupted, cause, _body.position);
         private int CompareContacts(Contact a, Contact b)

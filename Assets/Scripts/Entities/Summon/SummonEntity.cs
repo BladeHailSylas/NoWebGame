@@ -23,9 +23,9 @@ namespace NoWebGame.Entities.Summon
         public void Init(CastContext ctx)
         {
             if (ctx.Mech is not SummonMechanism param) return;
+            if (!param.Targeting.AcceptsVersion("Summon")) return;
             Owner = ctx.Caster;
-            if (param.Targeting.UsesRelative("Summon")) TargetPolicy.CopyAffiliation(ctx.Caster, this);
-            else gameObject.layer = LayerMask.NameToLayer("You");
+            TargetPolicy.CopyAffiliation(ctx.Caster, this);
             Awaken(param);
             OnEnabled();
         }

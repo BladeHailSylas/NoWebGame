@@ -91,33 +91,16 @@ namespace NoWebGame.Combat.Targeting
                 AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} point={request.WorldPoint}");
                 return ResolvePoint(request, request.WorldPoint);
             }
-            if (request.Targeting.UsesRelative("TargetResolver.ResolveTarget")) return ResolveRelative(request);
-            AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} queryLayers={request.TargetMask.value} min={request.MinRange} max={request.MaxRange}");
-            switch (request.Mode)
-            {
-                case TargetMode.TowardsEntity:
-                {
-                    return ResolveTowardsEntity(request);
-                }
-
-                case TargetMode.TowardsCursor:
-                {
-                    return ResolveTowardsCursor(request);
-                }
-                case TargetMode.TowardsSelf:
-                {
-                    // Legacy Self는 Entity가 없는 Transform도 Position으로 허용합니다.
-                    SkillTarget self = request.Caster;
-                    GameplayTraceHooks.TargetQuery(request, "selected", "Allowed", self.Entity, point: request.WorldOrigin);
-                    return new TargetResolveResult(self, request.CasterPos, true);
-                }
-                default:
-                {
-                    AttackLog.Write(request.Trace, "TargetRejected", $"reason=UnsupportedMode mode={request.Mode}");
-                    return new TargetResolveResult(default, request.CasterPos, false);
-                }
-            }
+            return ResolveChecked(request, "TargetResolver.ResolveTarget");
         }
+
+        private TargetResolveResult ResolveChecked(TargetRequest request, string source)
+        {
+            if (request.Targeting.AcceptsVersion(source)) return ResolveRelative(request);
+            GameplayTraceHooks.TargetQuery(request, "rejected", "InvalidPolicy");
+            return new TargetResolveResult(default, request.CasterPos, false, "InvalidPolicy");
+        }
+
         private static bool UsesEntitySelection(TargetMode mode) =>
             mode is TargetMode.TowardsCaster or TargetMode.TowardsOwner or TargetMode.AutoDetection;
 
@@ -162,45 +145,6 @@ namespace NoWebGame.Combat.Targeting
             return new TargetResolveResult(SkillTarget.ForEntity(target), new FixedVector2(target.transform.position), true);
         }
 
-        private TargetResolveResult ResolveTowardsEntity(TargetRequest req)
-        {
-            // 커서 위치에서 Collider 검색
-            var screenPos = UnityEngine.Input.mousePosition;
-            var worldPos = Camera.main.ScreenToWorldPoint(screenPos);
-            worldPos.z = 0f;
-            var hit = Physics2D.OverlapPoint(worldPos, req.TargetMask);
-            if (!hit)
-            {
-                GameplayTraceHooks.TargetQuery(req,"rejected","NoCollider",point:worldPos);
-                AttackLog.Write(req.Trace, "TargetRejected", $"reason=NoCollider queryLayers={req.TargetMask.value} point={worldPos}");
-                return new TargetResolveResult(default, req.CasterPos, false);
-            }
-
-            var entity = EntityIdentity.FromCollider(hit);
-            if (!EntityIdentity.IsValid(entity)) { GameplayTraceHooks.TargetQuery(req,"rejected","InvalidEntity",entity,point:worldPos); AttackLog.Write(req.Trace, "TargetRejected", $"reason=InvalidEntity entity={AttackLog.Identity(entity)} collider={AttackLog.Identity(hit)}"); return new TargetResolveResult(default, req.CasterPos, false); }
-
-            // 사거리 계산
-            var distance = Vector2.Distance(req.CasterPos.AsVector2, entity.transform.position);
-            if (distance > req.MaxRange || distance < req.MinRange)
-            {
-                GameplayTraceHooks.TargetQuery(req,"rejected","Range",entity,point:worldPos,distance:distance);
-                AttackLog.Write(req.Trace, "TargetRejected", $"reason=Range distance={distance} min={req.MinRange} max={req.MaxRange}");
-                return new TargetResolveResult(default, req.CasterPos, false);
-            }
-
-            if (!entity.targetable)
-            {
-                if(debugLog) Debug.Log("[TargetResolver] 타깃 불가능한 엔터티");
-                return new TargetResolveResult(default, req.CasterPos, false);
-            }
-            GameplayTraceHooks.TargetQuery(req,"selected","Allowed",entity,point:worldPos,distance:distance);
-            AttackLog.Write(req.Trace, "TargetResolved", $"entity={AttackLog.Identity(entity)} distance={distance}");
-
-            return new TargetResolveResult(
-                SkillTarget.ForEntity(entity),
-                FixedVector2.FromVector2(entity.transform.position),
-                true);
-        }
         private TargetResolveResult ResolveTowardsCursor(TargetRequest req)
         {
             if (!cursorResolver || !cursorResolver.TryGetCursorWorld(out var cursorWorld, out _))
@@ -291,33 +235,7 @@ namespace NoWebGame.Combat.Targeting
             if (UsesEntitySelection(request.Mode) || request.Mode is TargetMode.TowardsCoordinate or TargetMode.TowardsMovement)
                 return ResolveTarget(request);
             GameplayTraceHooks.TargetQuery(request,"query");
-            if (request.Targeting.UsesRelative("TargetResolver.Detect")) return ResolveRelative(request);
-            TargetResolveResult result;
-            switch (request.Mode)
-            {
-                case TargetMode.TowardsEntity:
-                {
-                    result = ResolveTowardsEntity(request);
-                    break;
-                }
-
-                case TargetMode.TowardsCursor:
-                {
-                    result = ResolveTowardsCursor(request);
-                    break;
-                }
-
-                default:
-                {
-                    if (request.Mode == TargetMode.TowardsSelf)
-                        GameplayTraceHooks.TargetQuery(request, "rejected", "UnsupportedMode");
-                    AttackLog.Write(request.Trace, "TargetRejected", $"reason=UnsupportedMode mode={request.Mode}");
-                    return new TargetResolveResult(default, new FixedVector2(0, 0), false);
-                }
-            }
-            // 컴포넌트 조건은 DetectMechanism에서 검사합니다.
-            // 조건 불일치 때문에 탐색한 Target을 버리면 실패 Chain이 이를 상속할 수 없습니다.
-            return result;
+            return ResolveChecked(request, "TargetResolver.Detect");
         }
     }
 }

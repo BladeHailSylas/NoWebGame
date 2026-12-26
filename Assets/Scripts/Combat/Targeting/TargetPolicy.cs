@@ -81,13 +81,13 @@ namespace NoWebGame.Combat.Targeting
         public readonly int Version;
         public readonly TargetRelationMask Relations;
         public bool IsRelative => Version != 0;
-        // 분기 결과는 유지하고 Trace 활성화 여부와 독립적으로 실제 선택만 집계합니다.
-        public bool UsesRelative(string source)
+        // 정책이 없거나 지원하지 않는 경우 구형 물리 마스크로 되돌아가지 않습니다.
+        public bool AcceptsVersion(string source)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             TargetPolicyAudit.Record(source, this);
 #endif
-            return IsRelative;
+            return IsValid;
         }
 
         public bool IsValid => Version == CurrentVersion && TargetRelationMasks.IsValid(Relations);
@@ -106,7 +106,7 @@ namespace NoWebGame.Combat.Targeting
         public static bool AllowEffect(CastContext ctx)
         {
             var policy = From(ctx.Mech);
-            if (!policy.UsesRelative("AllowEffect")) return true;
+            if (!policy.AcceptsVersion("AllowEffect")) return false;
             var allowed = ctx.Target.Kind == TargetKind.Entity && policy.Allows(ctx.Caster, ctx.Target.Entity);
             GameplayTraceHooks.Observe(TraceCategory.Mechanism,ctx.Trace,"EffectHit",r=> {
                 r.phase="targetPolicy";r.reason=allowed?"Allowed":"TargetRelationOrValidity";

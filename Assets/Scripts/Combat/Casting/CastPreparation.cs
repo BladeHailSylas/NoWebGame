@@ -43,6 +43,10 @@ namespace NoWebGame.Combat.Casting
             if (!cmd.Caster || cmd.Mech == null) { reason = "MissingCasterOrMechanism"; return false; }
             // 상속된 Target은 기존 우선순위를 유지하되, 별도의 입력과 섞지 않습니다.
             var selectionMode = cmd.Mech is DetectMechanism gate ? gate.requiredMode : mode;
+            // 미해결 Entity 요청은 Resolver에서 거절 사유와 query 쌍을 기록합니다.
+            if (!cmd.Targeting.IsValid && (target.IsResolved || cmd.ExplicitTarget != null ||
+                selectionMode is TargetMode.TowardsCoordinate or TargetMode.TowardsMovement))
+            { reason = "InvalidPolicy"; return false; }
             if (cmd.WorldPoint.HasValue && (selectionMode != TargetMode.TowardsCoordinate ||
                 target.IsResolved || cmd.ExplicitTarget != null))
             { reason = "ConflictingCoordinateInput"; return false; }
@@ -79,6 +83,7 @@ namespace NoWebGame.Combat.Casting
         internal static string ValidatePrepared(in SkillCommand cmd)
         {
             if (!cmd.Caster || cmd.Mech == null) return "MissingCasterOrMechanism";
+            if (!cmd.Targeting.IsValid) return "InvalidPolicy";
             if (cmd.ExplicitTarget != null)
             {
                 var reason = cmd.ExplicitTarget.ValidateExecution(cmd.Caster, cmd.Mech);
@@ -88,8 +93,8 @@ namespace NoWebGame.Combat.Casting
             // Detect는 무효 Entity와 미발견도 실패 분기로 처리하는 제어 노드입니다.
             if (cmd.Mech is DetectMechanism) return "Allowed";
             if (!cmd.Target.IsValid) return "PreparedTargetLost";
-            if (cmd.Target.Kind == TargetKind.Entity && cmd.Targeting.UsesRelative("Prepared") &&
-                !cmd.Targeting.Allows(cmd.Caster, cmd.Target.Entity)) return "PreparedTargetRelationMismatch";
+            if (cmd.Target.Kind == TargetKind.Entity && (!cmd.Targeting.AcceptsVersion("Prepared") ||
+                !cmd.Targeting.Allows(cmd.Caster, cmd.Target.Entity))) return "PreparedTargetRelationMismatch";
             // 선택 사거리는 다시 검사하지 않습니다. 실제 공격/이동 제한은 Mechanism이 유지합니다.
             return "Allowed";
         }

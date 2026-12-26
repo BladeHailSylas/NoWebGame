@@ -229,7 +229,7 @@ namespace NoWebGame.Entities.Enemy
                 return;
             }
             _brain = new TemporaryEnemyBrain(this, _actBridge, spec.attack.skillData.mechanismData.mechanism,
-                aiTargetRelations, randomSeed, decisionInterval, () => temporaryAIEnabled && isActiveAndEnabled, logAIDecisions);
+                randomSeed, decisionInterval, () => temporaryAIEnabled && isActiveAndEnabled, logAIDecisions);
         }
 
         private void StopAI()

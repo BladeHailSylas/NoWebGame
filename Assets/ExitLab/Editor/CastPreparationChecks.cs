@@ -409,6 +409,7 @@ namespace ExitLab
                 onDetected = new[] { new MechanismData { mechanism = child } },
                 onNotFound = new[] { new MechanismData { mechanism = probe } } };
             JsonUtility.FromJsonOverwrite("{\"maxRange\":3000}", detect);
+            detect.ConfigureRelativeTargets(TargetRelationMask.None);
             Bind(detect, TargetMode.TowardsSelf);
             Input();
             Check(Queued.Count == 0, "Detect missing coordinate is an input error");
@@ -485,6 +486,7 @@ namespace ExitLab
                 var switcher = new SwitchMechanism { cases = Array.Empty<SwitchCase>(),
                     defaultFollowUp = new MechanismData { mechanism = child, mode = mode } };
                 JsonUtility.FromJsonOverwrite("{\"maxRange\":3000,\"delayTicks\":2}", switcher);
+                switcher.ConfigureRelativeTargets(TargetRelationMask.None);
                 Bind(switcher, mode); Input();
                 Check(Queued.Count == 1 && Queued[0].SwitchSelection != null && Queued[0].MovementOffset == Vector2.up * 3,
                     "Switch selection and commit preserve offset");
@@ -497,6 +499,7 @@ namespace ExitLab
                 var gate = new DetectMechanism { requiredMode = mode,
                     onNotFound = new[] { new MechanismData { mechanism = child } } };
                 JsonUtility.FromJsonOverwrite("{\"maxRange\":3000}", gate);
+                gate.ConfigureRelativeTargets(TargetRelationMask.None);
                 Bind(gate, TargetMode.TowardsSelf);
                 _caster.MovementInput = new Vector2(float.PositiveInfinity, 0); Input();
                 Check(Queued.Count == 0, "Detect rejects nonfinite input");
@@ -828,6 +831,7 @@ namespace ExitLab
             Reset();
             var switcher = new SwitchMechanism { cases = Array.Empty<SwitchCase>() };
             JsonUtility.FromJsonOverwrite("{\"maxRange\":3000}", switcher);
+            switcher.ConfigureRelativeTargets(TargetRelationMask.None);
             Bind(switcher, TargetMode.TowardsCursor); Aim(new Vector2(1, 1)); Input();
             Check(Queued.Count == 1 && Queued[0].TargetMode == TargetMode.TowardsCursor && Queued[0].Target.Kind == TargetKind.Position,
                 "Switch root also uses SkillData Mode on empty ground");
