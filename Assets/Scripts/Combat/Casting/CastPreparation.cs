@@ -32,7 +32,7 @@ namespace NoWebGame.Combat.Casting
             { reason = "AlreadyPrepared"; return true; }
             if (!TryResolveDeferred(request, out var target, out var mode, out var offset, out reason)) return false;
             prepared = request.WithPreparedTarget(target, mode, offset);
-            GameplayTraceHooks.Target(prepared.Trace,target,mode.ToString(),prepared.Targeting,prepared.Mask.value,"root");
+            GameplayTraceHooks.Target(prepared.Trace,target,mode.ToString(),prepared.Targeting,"root");
             AttackLog.Write(prepared.Trace, "TargetPrepared", $"target={target} mode={mode} origin=Deferred commit=NotPerformed");
             return true;
         }
@@ -72,7 +72,7 @@ namespace NoWebGame.Combat.Casting
                 return true;
             }
             var request = new TargetRequest(cmd.Caster, cmd.Mech.MinRange, cmd.Mech.MaxRange,
-                mode, cmd.Mask, cmd.Trace, cmd.Targeting, cmd.WorldPoint);
+                mode, cmd.Trace, cmd.Targeting, cmd.WorldPoint);
             var result = _resolver.ResolveTarget(request);
             if (!result.Found) { reason = result.RequestError ?? "TargetNotFound"; return false; }
             target = result.Target;

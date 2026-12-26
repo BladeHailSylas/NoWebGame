@@ -59,7 +59,7 @@ namespace ExitLab
         private static T Relative<T>(TargetRelationMask mask) where T : NewMechanism, new()
         {
             var mech = new T();
-            JsonUtility.FromJsonOverwrite("{\"maxRange\":10000,\"mask\":{\"m_Bits\":128}}", mech);
+            JsonUtility.FromJsonOverwrite("{\"maxRange\":10000}", mech);
             mech.ConfigureRelativeTargets(mask);
             return mech;
         }
@@ -216,7 +216,7 @@ namespace ExitLab
             var enemy = f.Actor("You", 2, true);
             var resolver = f.Services.GetComponent<TargetResolver>();
             var attack = Relative<DamageMechanism>(TargetRelationMask.Enemy);
-            var req = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsEntity, 0, targeting: attack.Targeting);
+            var req = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsEntity, targeting: attack.Targeting);
             Physics2D.SyncTransforms();
             var found = resolver.ResolveRelativeAt(req, enemy.transform.position);
             Check(found.Target.Matches(enemy), "overlapping ally does not hide enemy with Default child collider");
@@ -226,15 +226,15 @@ namespace ExitLab
             caster.targetable = false;
             Check(resolver.ResolveRelativeAt(req, enemy.transform.position).Found, "untargetable caster still has relationship information");
             caster.targetable = true;
-            var selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0, targeting: attack.Targeting);
+            var selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, targeting: attack.Targeting);
             Check(!resolver.ResolveTarget(selfReq).Found, "TowardsSelf requires Self");
             attack.ConfigureRelativeTargets(TargetRelationMask.Self);
-            selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0, targeting: attack.Targeting);
+            selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, targeting: attack.Targeting);
             Check(resolver.ResolveTarget(selfReq).Target.Matches(caster), "TowardsSelf selects exact Entity");
             var gate = new DetectMechanism { requiredMode = TargetMode.TowardsSelf };
             using (var selfAudit = new TargetPolicyAudit("legacy-self"))
             {
-                var legacy = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0);
+                var legacy = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf);
                 Check(resolver.ResolveTarget(legacy).RequestError == "InvalidPolicy", "legacy Self rejected");
                 Check(resolver.Detect(caster.transform, gate).RequestError == "InvalidPolicy", "legacy Detect cannot trigger miss chain");
                 Check(selfAudit.Legacy == 2, "audit detects both legacy selections");
@@ -275,10 +275,10 @@ namespace ExitLab
             SkillUtils.ActivateChain(new[] { new MechanismData { mechanism = child, mode = TargetMode.TowardsEntity, requireRetarget = true } }, ctx);
             var cmd = f.Commands.Last();
             Check(!cmd.Target.IsResolved && cmd.Targeting.Relations == TargetRelationMask.Ally, "retarget child owns its mask and discards old target");
-            var childResult = resolver.ResolveRelativeAt(new TargetRequest(cmd.Caster, 0, 10, cmd.TargetMode, cmd.Mask, targeting: cmd.Targeting), enemy.transform.position);
+            var childResult = resolver.ResolveRelativeAt(new TargetRequest(cmd.Caster, 0, 10, cmd.TargetMode, targeting: cmd.Targeting), enemy.transform.position);
             Check(childResult.Target.Matches(friend), "retarget Ally finds friend rather than parent enemy");
             friend.gameObject.SetActive(false); Physics2D.SyncTransforms();
-            Check(!resolver.ResolveRelativeAt(new TargetRequest(cmd.Caster, 0, 10, cmd.TargetMode, cmd.Mask, targeting: cmd.Targeting), enemy.transform.position).Found && !cmd.Target.IsResolved,
+            Check(!resolver.ResolveRelativeAt(new TargetRequest(cmd.Caster, 0, 10, cmd.TargetMode, targeting: cmd.Targeting), enemy.transform.position).Found && !cmd.Target.IsResolved,
                 "failed retarget does not reuse parent target");
             friend.gameObject.SetActive(true);
             Check(cmd.OriginCastPosition == new Vector2(5, 7) && cmd.Caster == caster.transform, "chain preserves origin and Caster");
@@ -505,10 +505,10 @@ namespace ExitLab
             var legacy = new DamageMechanism();
             JsonUtility.FromJsonOverwrite("{\"mask\":{\"serializedVersion\":2,\"m_Bits\":128}}", legacy);
             Check(!legacy.TryExecute(new CastContext(legacy, null, default, default)), "legacy direct execution rejected");
-            Check(!legacy.Targeting.IsRelative && legacy.Mask.value == 128, "missing schema preserves legacy LayerMask");
+            Check(!legacy.Targeting.IsValid && legacy.Targeting.Version == 0, "old LayerMask alone cannot authorize targeting");
             var relative = Relative<DamageMechanism>(TargetRelationMask.None);
             var copy = JsonUtility.FromJson<DamageMechanism>(JsonUtility.ToJson(relative));
-            Check(copy.Targeting.IsRelative && copy.Targeting.Relations == TargetRelationMask.None && copy.Mask.value == 128, "None is explicit new setting not unmigrated marker");
+            Check(copy.Targeting.IsValid && copy.Targeting.Relations == TargetRelationMask.None, "None is explicit new setting not unmigrated marker");
             Check(!new TargetPolicy(99, TargetRelationMask.Enemy).IsValid, "unknown version fails closed");
             Check(!new TargetPolicy(1, (TargetRelationMask)128).IsValid, "legacy bits never become relation bits");
         }

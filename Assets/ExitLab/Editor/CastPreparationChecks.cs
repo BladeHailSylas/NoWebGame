@@ -514,7 +514,7 @@ namespace ExitLab
                 var request = new SkillCommand(_caster.transform, mode, default, child, default);
                 Check(runner.TryPrepareRoot(request, out var ready, out _), "prepare display probe");
                 _one.MovementInput = Vector2.left;
-                Check(resolver.ResolveTarget(new TargetRequest(_one.transform, 0, 3, mode, default)).MovementOffset == Vector2.left * 3,
+                Check(resolver.ResolveTarget(new TargetRequest(_one.transform, 0, 3, mode)).MovementOffset == Vector2.left * 3,
                     "independent caster input");
                 _caster.transform.position = Vector2.up;
                 _caster.MovementInput = Vector2.down;
@@ -523,11 +523,11 @@ namespace ExitLab
                     "display and mechanism share final point");
                 runner.Activate(request);
                 Check(display.Last.Target.Equals(SkillTarget.At(new Vector2(0, -2))), "deferred display uses fresh selection");
-                Check(resolver.ResolveTarget(new TargetRequest(_caster.transform, 2, 1, mode, default)).RequestError == "InvalidRange",
+                Check(resolver.ResolveTarget(new TargetRequest(_caster.transform, 2, 1, mode)).RequestError == "InvalidRange",
                     "reject inverted range");
-                Check(resolver.ResolveTarget(new TargetRequest(_camera.transform, 0, 1, mode, default)).RequestError == "MovementInputUnavailable",
+                Check(resolver.ResolveTarget(new TargetRequest(_camera.transform, 0, 1, mode)).RequestError == "MovementInputUnavailable",
                     "no global input fallback");
-                var zero = resolver.ResolveTarget(new TargetRequest(_caster.transform, 0, 0, mode, default));
+                var zero = resolver.ResolveTarget(new TargetRequest(_caster.transform, 0, 0, mode));
                 Check(zero.Found && zero.MovementOffset == Vector2.zero && zero.Target.Equals(SkillTarget.At(Vector2.up)),
                     "zero range is distinct from missing input");
                 MovementSpatial(child.Last.Target, zero.Target);
@@ -580,7 +580,7 @@ namespace ExitLab
             typeof(PlayerEntity).GetField("_actBridge", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(player, bridge);
             bridge.SetMovementInput(Vector2.up);
             bridge.ApplyCC(new CCData(EffectType.Rooted, 1));
-            var query = new TargetRequest(player.transform, 0, 5, TargetMode.TowardsMovement, default);
+            var query = new TargetRequest(player.transform, 0, 5, TargetMode.TowardsMovement);
             Check(!bridge.CanMove && bridge.CanAttack && resolver.ResolveTarget(query).MovementOffset == Vector2.up * 5,
                 "rooted player uses bridge input despite no physical motion");
             bridge.ApplyCC(new CCData(EffectType.Stunned, 1));
@@ -622,7 +622,7 @@ namespace ExitLab
             {
                 // 테스트에서만 Transform 변경을 물리 월드에 즉시 반영합니다.
                 Physics2D.SyncTransforms();
-                return resolver.ResolveTarget(new TargetRequest(_caster.transform, min, max, mode, default,
+                return resolver.ResolveTarget(new TargetRequest(_caster.transform, min, max, mode,
                     targeting: new TargetPolicy(TargetPolicy.CurrentVersion, mask)));
             }
             void Cast()

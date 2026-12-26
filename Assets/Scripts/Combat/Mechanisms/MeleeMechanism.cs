@@ -16,7 +16,6 @@ namespace NoWebGame.Combat.Mechanisms
     {
         [Header("Area")]
         [Range(0, 360)] public float angleDeg = 120f;
-        [InspectorName("Legacy Melee Hit Layers"), Tooltip("Legacy 모드 전용입니다. Relative 모드는 Target Relations를 사용합니다.")] public LayerMask enemyMask;
         public MeleeEffectEntity effectPrefab;
 
         [Header("Callbacks")]

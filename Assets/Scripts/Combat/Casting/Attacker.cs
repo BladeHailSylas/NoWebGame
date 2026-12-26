@@ -319,7 +319,6 @@ namespace NoWebGame.Combat.Casting
                     mech: binding.skillData.mechanismData.mechanism,
                     damage: _context.Stats.DamageData(),
                     va: variable,
-                    masker: binding.skillData.mechanismData.mechanism.Mask,
                     target: input.Target == null ? default : SkillTarget.ForEntity(input.Target.Target),
                     explicitTarget: input.Target, trace: input.Trace, worldPoint: input.WorldPoint,
                     source: $"Skill:{binding.skillData.name}#{binding.skillData.GetInstanceID()}/slot:{input.Slot}/root"

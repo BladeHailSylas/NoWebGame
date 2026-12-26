@@ -43,9 +43,9 @@ namespace Editor
     {
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {
-            var text = property.intValue == 0 ? "Legacy — migration required" :
-                property.intValue == 1 ? "Relative (v1) — physical candidates: All Layers" : "Unsupported version " + property.intValue;
-            EditorGUI.LabelField(position, new GUIContent("Target Policy", "이 값은 변환 도구가 관리합니다. Legacy Layer Mask와 관계 Flags는 별개입니다."), new GUIContent(text));
+            var text = property.intValue == 0 ? "Unsupported (v0) — import required" :
+                property.intValue == TargetPolicy.CurrentVersion ? $"Relative (v{TargetPolicy.CurrentVersion})" : "Unsupported version " + property.intValue;
+            EditorGUI.LabelField(position, new GUIContent("Target Policy", "대상 정책 버전은 읽기 전용입니다. 대상은 Target Relations에서 지정합니다."), new GUIContent(text));
         }
     }
 }

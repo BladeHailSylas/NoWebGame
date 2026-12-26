@@ -115,10 +115,10 @@ namespace ExitLab
                 root = new ProjectileMechanism { speed = 60, lifeTick = 50, projectilePrefab = template.AddComponent<ProjectileEntity>(),
                     callbackMode = ExitCallbackMode.Classified, onHit = Chain(damage), onCompleted = Chain(completed), onInterrupted = Chain(interrupted), onExpire = new() };
             }
-            // 비교군에서만 루트의 구형 물리 마스크를 유지합니다.
+            // 거절 대조군의 루트만 정책을 설정하지 않습니다.
             if (relative) root.ConfigureRelativeTargets(TargetRelationMask.Enemy);
             collector.EnqueueCommand(new SkillCommand(caster.transform, TargetMode.TowardsEntity, default, root,
-                new DamageData(DamageType.Normal, 100), SkillTarget.ForEntity(target), masker: 128));
+                new DamageData(DamageType.Normal, 100), SkillTarget.ForEntity(target)));
             try
             {
                 Physics2D.SyncTransforms();

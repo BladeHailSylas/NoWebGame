@@ -42,9 +42,6 @@ MonoBehaviour:
         delayTicks: 15
         minRange: 0
         maxRange: 6000
-        mask:
-          serializedVersion: 2
-          m_Bits: 128
         targetMaskVersion: 1
         targetRelations: 4
         lifeTick: 900
@@ -82,9 +79,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 4
         stack: {fileID: 11400000, guid: 58043ad49b236a14183c12b2928a2079, type: 2}
@@ -116,9 +110,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 4
         damageValue: 100

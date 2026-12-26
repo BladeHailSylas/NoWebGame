@@ -29,16 +29,15 @@ namespace NoWebGame.Combat.Casting
         public readonly Vector2? OriginCastPosition;
         public readonly INewMechanism Mech;
         public readonly DamageData Damage;
-        public readonly LayerMask Mask;
         public readonly TargetPolicy Targeting;
-        // 임시 AI의 명시적 루트 공격에만 사용합니다. 기존 SkillData/LayerMask는 변경하지 않습니다.
+        // 임시 AI의 명시적 루트 공격에만 사용합니다. 기존 SkillData는 변경하지 않습니다.
         public readonly ExplicitAttackTarget ExplicitTarget;
         public readonly SwitchVariable Var;
         public readonly TravelResult? Exit;
 
         public SkillCommand(Transform caster, TargetMode mode, FixedVector2 castPosition,
             INewMechanism mech, DamageData damage, SkillTarget target = default,
-            SwitchVariable va = default, int masker = 0, TravelResult? exit = null,
+            SwitchVariable va = default, TravelResult? exit = null,
             Vector2? originCastPosition = null, ExplicitAttackTarget explicitTarget = null, AttackTrace trace = default, string source = null, Vector2? worldPoint = null)
         {
             Preparation = CastPreparationState.Deferred;
@@ -53,8 +52,6 @@ namespace NoWebGame.Combat.Casting
             Mech = mech;
             Damage = damage;
             Var = va;
-            // 호출자는 레이어 번호가 아니라 LayerMask 비트 집합을 전달합니다.
-            Mask = masker;
             Targeting = TargetPolicy.From(mech);
             Exit = exit;
             ExplicitTarget = explicitTarget;

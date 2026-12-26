@@ -57,13 +57,13 @@ namespace NoWebGame.Diagnostics.Runtime.GameplayTrace
             var value=TraceValue.Number(name+(x?".x":".y"), position.HasValue?(x?position.Value.x:position.Value.y):0);
             value.known=position.HasValue; return value;
         }
-        public static void Target(AttackTrace trace, SkillTarget target, string mode, TargetPolicy policy, int layers, string phase)
+        public static void Target(AttackTrace trace, SkillTarget target, string mode, TargetPolicy policy, string phase)
         {
             Observe(TraceCategory.CastCommit,trace,"TargetPrepared",r=> {
                 r.phase=phase; r.links.targetId=Identity(target.Entity ? target.Entity.transform : null);
                 Vector2? position=target.TryGetPosition(out var p)?p:null;
                 r.values=new[]{TraceValue.Text("mode",mode),TraceValue.Text("targetKind",target.Kind.ToString()),
-                    TraceValue.Integer("targetPolicyVersion",policy.Version),TraceValue.Text("targetRelations",policy.Relations.ToString()),TraceValue.Integer("legacyLayers",layers), TraceValue.Boolean("originDeferred",true),Position("selectedPosition",position,true),Position("selectedPosition",position,false)};
+                    TraceValue.Integer("targetPolicyVersion",policy.Version),TraceValue.Text("targetRelations",policy.Relations.ToString()), TraceValue.Boolean("originDeferred",true),Position("selectedPosition",position,true),Position("selectedPosition",position,false)};
             });
         }
         public static void TargetQuery(TargetRequest request,string phase,string reason=null,Entity target=null,int candidates=-1,Vector2? point=null,float? distance=null)

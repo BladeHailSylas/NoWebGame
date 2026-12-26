@@ -42,9 +42,6 @@ MonoBehaviour:
         delayTicks: 120
         minRange: 0
         maxRange: 18000
-        mask:
-          serializedVersion: 2
-          m_Bits: 128
         targetMaskVersion: 1
         targetRelations: 4
         lifeTick: 900
@@ -85,9 +82,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 128
         targetMaskVersion: 1
         targetRelations: 4
         damageValue: 90
@@ -120,9 +114,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 1000000
-        mask:
-          serializedVersion: 2
-          m_Bits: 128
         targetMaskVersion: 1
         targetRelations: 4
         lifeTick: 60
@@ -155,9 +146,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 1000000
-        mask:
-          serializedVersion: 2
-          m_Bits: 128
         targetMaskVersion: 1
         targetRelations: 4
         damageValue: 10
@@ -190,9 +178,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 1000000
-        mask:
-          serializedVersion: 2
-          m_Bits: 128
         targetMaskVersion: 1
         targetRelations: 4
         lifeTick: 60
@@ -225,9 +210,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 1000000
-        mask:
-          serializedVersion: 2
-          m_Bits: 128
         targetMaskVersion: 1
         targetRelations: 4
         damageValue: 10
@@ -260,9 +242,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 10000
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 0
         lifeTick: 120

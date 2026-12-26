@@ -80,7 +80,6 @@ namespace NoWebGame.Combat.Targeting
         public const int CurrentVersion = 1;
         public readonly int Version;
         public readonly TargetRelationMask Relations;
-        public bool IsRelative => Version != 0;
         // 정책이 없거나 지원하지 않는 경우 구형 물리 마스크로 되돌아가지 않습니다.
         public bool AcceptsVersion(string source)
         {

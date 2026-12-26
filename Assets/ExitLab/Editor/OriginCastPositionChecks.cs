@@ -35,7 +35,6 @@ namespace ExitLab
             public byte DelayTicks => 2;
             public float MinRange => 0;
             public float MaxRange => 100;
-            public LayerMask Mask => 0;
             public CastContext Last;
             public int Count;
             public void Execute(CastContext ctx) { Last = ctx; Count++; }

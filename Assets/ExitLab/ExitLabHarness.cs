@@ -366,7 +366,6 @@ namespace ExitLab
             public byte DelayTicks => 0;
             public float MinRange => 0;
             public float MaxRange => 100;
-            public LayerMask Mask => 0;
             public void Execute(CastContext ctx) { executed++; owner.Record("execute-" + label); }
         }
     }

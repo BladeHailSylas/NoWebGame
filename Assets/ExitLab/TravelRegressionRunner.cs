@@ -598,7 +598,6 @@ namespace ExitLab
             public byte DelayTicks => delay;
             public float MinRange => 0;
             public float MaxRange => 100;
-            public LayerMask Mask => 1 << 7;
             public void Execute(CastContext ctx) => action?.Invoke(ctx);
         }
 

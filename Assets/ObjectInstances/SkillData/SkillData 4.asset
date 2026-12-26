@@ -42,9 +42,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 24000
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 4
         preserveVariable: 1
@@ -78,9 +75,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 24000
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 4
         lifeTick: 300
@@ -117,9 +111,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 24000
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 4
         lifeTick: 300

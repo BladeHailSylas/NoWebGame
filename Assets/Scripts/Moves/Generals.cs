@@ -52,7 +52,6 @@ namespace NoWebGame.Moves
         public byte DelayTicks { get; }
         public float MinRange { get; }
         public float MaxRange { get; }
-        public LayerMask Mask { get; }
         void Execute(CastContext ctx);
     }
 
@@ -86,8 +85,8 @@ namespace NoWebGame.Moves
         [SerializeField] private byte delayTicks;
         [SerializeField] private int minRange;
         [SerializeField] private int maxRange;
-        [SerializeField, InspectorName("Legacy Physics Mask"), Tooltip("버전 0에서만 사용합니다. Relative 모드의 관계 설정으로 해석하지 않습니다.")] private LayerMask mask;
-        [TargetMaskVersion, SerializeField, Tooltip("0: 기존 LayerMask, 1: 상대 관계. 에셋 변환은 별도 승인 후 수행합니다.")] private int targetMaskVersion;
+        // 버전이 없는 외부 데이터를 현재 정책으로 간주하지 않습니다.
+        [TargetMaskVersion, SerializeField, Tooltip("유효한 버전과 관계가 명시된 스킬만 실행됩니다.")] private int targetMaskVersion;
         [SerializeField, Tooltip("상대 관계 모드 전용. None은 어떤 Entity 효과도 허용하지 않습니다.")] private TargetRelationMask targetRelations;
         public TargetPolicy Targeting => new(targetMaskVersion, targetRelations);
         /// <summary>새 런타임 객체는 사용 전에 관계를 명시합니다. 저장 데이터는 승인된 이행 과정에서만 변경합니다. 구 Mask를 자동 해석하지 않습니다.</summary>
@@ -101,7 +100,6 @@ namespace NoWebGame.Moves
         public byte DelayTicks => delayTicks;
         public float MinRange => minRange / 1000f;
         public float MaxRange => maxRange / 1000f;
-        public LayerMask Mask => mask;
     }
 
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Moves", "Assembly-CSharp", "ObjectGeneratingMechanism")]

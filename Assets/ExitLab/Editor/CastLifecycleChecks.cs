@@ -60,7 +60,6 @@ namespace ExitLab
             public byte DelayTicks => throw new Exception("ExpectedLifecycleSchedule");
             public float MinRange => 0;
             public float MaxRange => 0;
-            public LayerMask Mask => 0;
             public void Execute(CastContext ctx) { }
         }
         private sealed class BrokenDisplay : IEffectDisplayer

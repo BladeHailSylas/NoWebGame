@@ -29,13 +29,12 @@ namespace NoWebGame.Combat.Targeting
         public readonly float MinRange;
         public readonly float MaxRange;
         public readonly TargetMode Mode;
-        public readonly LayerMask TargetMask;
         public readonly TargetPolicy Targeting;
         public readonly FixedVector2 CasterPos;
         public readonly Vector2? WorldPoint;
         public readonly Vector2 WorldOrigin;
 
-        public TargetRequest(Transform caster, float minRange, float maxRange, TargetMode mode, LayerMask targetMask, AttackTrace trace = default, TargetPolicy targeting = default, Vector2? worldPoint = null)
+        public TargetRequest(Transform caster, float minRange, float maxRange, TargetMode mode, AttackTrace trace = default, TargetPolicy targeting = default, Vector2? worldPoint = null)
         {
             Trace = trace;
             Targeting = targeting;
@@ -43,7 +42,6 @@ namespace NoWebGame.Combat.Targeting
             MinRange = minRange;
             MaxRange = maxRange;
             Mode = mode;
-            TargetMask = targetMask;
             WorldPoint = worldPoint;
             WorldOrigin = caster.position;
             CasterPos = new FixedVector2(WorldOrigin);
@@ -230,7 +228,7 @@ namespace NoWebGame.Combat.Targeting
             Vector2? worldPoint = null)
         {
             var request = new TargetRequest(caster, detect.MinRange, detect.MaxRange, detect.requiredMode,
-                detect.Mask, trace, detect.Targeting, worldPoint);
+                trace, detect.Targeting, worldPoint);
             // 공통 진입점이 query를 기록하므로 중복 기록하지 않습니다.
             if (UsesEntitySelection(request.Mode) || request.Mode is TargetMode.TowardsCoordinate or TargetMode.TowardsMovement)
                 return ResolveTarget(request);
