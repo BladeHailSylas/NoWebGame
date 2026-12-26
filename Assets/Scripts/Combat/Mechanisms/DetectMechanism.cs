@@ -24,7 +24,7 @@ namespace NoWebGame.Combat.Mechanisms
 
             // 무대상·무효 Target도 실패 분기로 전달하고 기존 Target은 보존합니다.
             var detected = ctx.Target.IsValid && ctx.Mode == mech.requiredMode &&
-                (!mech.Targeting.IsRelative || ctx.Target.Kind != TargetKind.Entity || mech.Targeting.Allows(ctx.Caster, ctx.Target.Entity));
+                mech.Targeting.AcceptsVersion("Detect") && (ctx.Target.Kind != TargetKind.Entity || mech.Targeting.Allows(ctx.Caster, ctx.Target.Entity));
             switch (detected)
             {
                 case false:

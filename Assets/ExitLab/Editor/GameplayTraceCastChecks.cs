@@ -28,6 +28,7 @@ namespace ExitLab
         private const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic;
         private sealed class Probe : DummyMechanism
         {
+            public Probe() => ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.Self);
             public int Count;
             public Action<CastContext> Action;
             protected override void ExecuteCore(CastContext context) { Count++;Action?.Invoke(context); }

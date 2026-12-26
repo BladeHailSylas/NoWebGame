@@ -278,6 +278,7 @@ namespace ExitLab
             Check(captured.Count == 2, "innoxious input blocked by existing Attacker");
             collector.CeaseCommand(); Step(1);
             skill.mechanismData.mode = TargetMode.TowardsSelf;
+            ((DamageMechanism)skill.mechanismData.mechanism).ConfigureRelativeTargets(TargetRelationMask.Self);
             bindings[SkillSlot.Attack] = new SkillBinding { skillData = skill, mode = TargetMode.TowardsEntity };
             attacker.EnqueueCast(SkillSlot.Attack); attacker.Tick(GameTime.Ticker.TickCount, 0);
             Check(captured.Count == 3 && captured[2].ExplicitTarget == null && captured[2].Target.Matches(caster) &&
@@ -291,8 +292,11 @@ namespace ExitLab
             Check(TemporaryAttackSupport.Validate(spec.attack, out _), "direct Damage Attack supported");
             var damage = (DamageMechanism)spec.attack.skillData.mechanismData.mechanism;
             damage.onHit = new List<MechanismData> { new() { mechanism = new DamageMechanism(), requireRetarget = true } };
+            ((DamageMechanism)damage.onHit[0].mechanism).ConfigureRelativeTargets(TargetRelationMask.Enemy);
             Check(!TemporaryAttackSupport.Validate(spec.attack, out _), "retarget rejected before mouse fallback");
             damage.onHit[0].requireRetarget = false;
+            damage.onHit[0].mechanism = new DamageMechanism();
+            Check(!TemporaryAttackSupport.Validate(spec.attack, out _), "legacy AI child rejected before activation");
             damage.onHit[0].mechanism = damage;
             Check(!TemporaryAttackSupport.Validate(spec.attack, out _), "cyclic Chain rejected");
             damage.onHit = null;
@@ -308,6 +312,7 @@ namespace ExitLab
             var skill = ScriptableObject.CreateInstance<SkillData>(); Owned.Add(skill);
             skill.mechanismData = new MechanismData { mode = TargetMode.TowardsEntity,
                 mechanism = JsonUtility.FromJson<DamageMechanism>("{\"minRange\":250,\"maxRange\":3000,\"delayTicks\":2,\"damageValue\":100}") };
+            ((DamageMechanism)skill.mechanismData.mechanism).ConfigureRelativeTargets(TargetRelationMask.Enemy);
             return skill;
         }
         private static CharacterSpec Spec(SkillData skill)

@@ -32,8 +32,9 @@ namespace NoWebGame.Entities.Enemy
     /// </summary>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Systems.Data", "Assembly-CSharp", "EnemyEntity")]
 [DisallowMultipleComponent]
-    public sealed class EnemyEntity : Entity, ITracedStackReceiver, IEntity
+    public sealed class EnemyEntity : Entity, ITracedStackReceiver, IEntity, IMovementInputSource
     {
+        public Vector2? MovementInput => _actBridge?.MovementInput;
         [Header("Configuration")]
         [SerializeField] private CharacterSpec spec;
         [SerializeField] private TargetResolver targetResolver;
@@ -228,7 +229,7 @@ namespace NoWebGame.Entities.Enemy
                 return;
             }
             _brain = new TemporaryEnemyBrain(this, _actBridge, spec.attack.skillData.mechanismData.mechanism,
-                aiTargetRelations, randomSeed, decisionInterval, () => temporaryAIEnabled && isActiveAndEnabled, logAIDecisions);
+                randomSeed, decisionInterval, () => temporaryAIEnabled && isActiveAndEnabled, logAIDecisions);
         }
 
         private void StopAI()

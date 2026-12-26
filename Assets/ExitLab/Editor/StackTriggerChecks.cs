@@ -72,6 +72,7 @@ namespace ExitLab
         // 지원되는 공간 Mechanism을 상속하여 실제 공간 준비를 통과한 입력을 관측합니다.
         private sealed class Probe : TeleportMechanism
         {
+            public Probe() => ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
             public readonly List<CastContext> Calls = new();
             public Action<CastContext> Action;
             protected override void ExecuteCore(CastContext ctx) { Calls.Add(ctx); Action?.Invoke(ctx); }
@@ -266,7 +267,12 @@ namespace ExitLab
             Check(f.Empty(k) && p.Calls.Count == 3, "direct execution exception remains consumed and does not escape");
             p.Action = null; f.Manager.Tick(20); Check(p.Calls.Count == 3, "execution exception never auto-retries");
             // 본문이 효과를 만들지 않고 반환해도 준비 성공/소비를 되돌리지 않습니다.
-            d.effect.mechanism = new TeleportMechanism(); f.Apply(k, 3, 21, 9);
+            var teleport = new TeleportMechanism();
+            d.effect.mechanism = teleport;
+            f.Apply(k, 3, 21, 9);
+            Check(!f.Empty(k), "legacy trigger rejected before consumption");
+            teleport.ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
+            f.Apply(k, 0, 22, 9);
             Check(f.Empty(k), "body returning without teleport target does not restore consumed stack");
         }
         private static void Reentry()

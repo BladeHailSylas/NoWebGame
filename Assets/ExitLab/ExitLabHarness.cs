@@ -6,6 +6,7 @@ using NoWebGame.Movement.Travel;
 using NoWebGame.Moves;
 using NoWebGame.Combat.Casting;
 using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
 using NoWebGame.Movement;
 using NoWebGame.Systems.Data;
 using NoWebGame.Systems.Time;
@@ -137,7 +138,8 @@ namespace ExitLab
             collector.CommandEnqueued += ObserveEnqueued;
             ticker.OnTick += BeforeTick;
             ConfigureTargets(out var runSpeed, out var runPenetrative);
-            var caster = new GameObject("ExitLab - Caster (Default layer)");
+            var caster = new GameObject("ExitLab - Caster") { layer = LayerMask.NameToLayer("You") };
+            caster.AddComponent<ExitLabEntity>();
             hitMarker = new Marker { owner = this, label = "onHit" };
             expireMarker = new Marker { owner = this, label = "onExpire" };
             var hits = Chain(hitMarker);
@@ -147,6 +149,7 @@ namespace ExitLab
             {
                 var mech = new ProjectileMechanism { projectilePrefab = projectilePrefab, lifeTick = 120,
                     speed = runSpeed, penetrative = runPenetrative, onHit = hits, onExpire = expires };
+                mech.ConfigureRelativeTargets(TargetRelationMask.Enemy);
                 // 원본 Execute → Instantiate → Init 경로를 그대로 사용합니다.
                 mech.Execute(new CastContext(mech, caster.transform, target, default, originCastPosition: caster.transform.position));
                 projectile = FindFirstObjectByType<ProjectileEntity>();
@@ -164,6 +167,7 @@ namespace ExitLab
                 mover = new Mover(null, null, body, col);
                 var mech = new DashMechanism { durationTicks = 120, speed = runSpeed,
                     penetrative = runPenetrative, onHit = hits, onExpire = expires };
+                mech.ConfigureRelativeTargets(TargetRelationMask.Enemy);
                 var ctx = new CastContext(mech, caster.transform, target, default, originCastPosition: caster.transform.position);
                 mover.StartDash(new DashContract(ctx, endTick, runSpeed, false, runPenetrative, hits, expires, false));
                 ticker.OnTick += DashTick;
@@ -351,8 +355,10 @@ namespace ExitLab
             UnityEngine.Time.fixedDeltaTime = previousFixedDelta;
             UnityEngine.Time.timeScale = previousTimeScale;
         }
-        private sealed class Marker : INewMechanism
+        private sealed class Marker : INewMechanism, IRelativeTargeting
         {
+            // 콜백 기록 전용이며 직접 효과는 없습니다.
+            public TargetPolicy Targeting => new(TargetPolicy.CurrentVersion, TargetRelationMask.None);
             public ExitLabHarness owner;
             public string label;
             public int executed;
@@ -360,7 +366,6 @@ namespace ExitLab
             public byte DelayTicks => 0;
             public float MinRange => 0;
             public float MaxRange => 100;
-            public LayerMask Mask => 0;
             public void Execute(CastContext ctx) { executed++; owner.Record("execute-" + label); }
         }
     }

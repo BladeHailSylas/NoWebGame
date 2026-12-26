@@ -15,6 +15,12 @@ using UnityEngine;
 
 namespace NoWebGame.Combat.Actions
 {
+    // 입력 공급자가 아직 초기화되지 않은 상태(null)와 정지 입력(0)을 구분합니다.
+    public interface IMovementInputSource
+    {
+        Vector2? MovementInput { get; }
+    }
+
     /// <summary>
     /// Pure C# binder that stores the latest player input values and routes them to
     /// the appropriate player modules. The actual Unity input callbacks are
@@ -26,6 +32,7 @@ namespace NoWebGame.Combat.Actions
         private readonly Mover _mover;
         private readonly Attacker _attacker;
         private Vector2 _inputVector;
+        public Vector2 MovementInput => _inputVector;
         private int _innoxiousCount;
         private int _immovableCount;
         private int _ownedInnoxiousCount;
@@ -99,11 +106,17 @@ namespace NoWebGame.Combat.Actions
         /// <summary>
         /// Attempts to execute the attack bound to the provided slot.
         /// </summary>
-        public void ExecuteAttack(SkillSlot slot)
+        public void ExecuteAttack(SkillSlot slot) => ExecuteSlot(slot, null);
+
+        /// <summary>호출자가 화면/로컬 좌표를 월드 XY로 변환한 뒤 전달합니다.</summary>
+        public void ExecuteAttackAt(SkillSlot slot, Vector2 worldPoint) => ExecuteSlot(slot, worldPoint);
+
+        private void ExecuteSlot(SkillSlot slot, Vector2? worldPoint)
         {
             var trace = _attacker.BeginInput(slot);
             if (_mover.PreventingActivation) { ObserveInputRejected(trace,"DashPreventsActivation"); AttackLog.Write(trace, "InputRejected", "reason=DashPreventsActivation"); return; }
-            _attacker.EnqueueCast(slot, null, trace);
+            if (worldPoint.HasValue) _attacker.EnqueueCastAt(slot, worldPoint.Value, trace);
+            else _attacker.EnqueueCast(slot, null, trace);
         }
 
         /// <summary>AI의 논리적 Attack 입력. 기존 Dash/행동 불가/지연 처리 경로를 그대로 통과합니다.</summary>

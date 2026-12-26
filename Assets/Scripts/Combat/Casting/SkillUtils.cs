@@ -21,6 +21,9 @@ namespace NoWebGame.Combat.Casting
             {
                 childIndex++;
                 if (chain?.mechanism is not { } mech) { AttackLog.Write(ctx.Trace, "ChainSkipped", "reason=MissingMechanism"); continue; }
+                // 자식의 관계만 사용합니다. 미설정 노드는 부모 Mask를 물려받지 않습니다.
+                if (!TargetPolicy.From(mech).AcceptsVersion("Chain"))
+                { AttackLog.Write(ctx.Trace, "ChainSkipped", "reason=InvalidPolicy"); continue; }
                 var next = target ?? ctx.Target;
                 if (chain.requireRetarget) next = default;
                 else if (chain.targetSource == ChainTargetSource.ExitPosition)
@@ -30,7 +33,7 @@ namespace NoWebGame.Combat.Casting
                 }
                 AttackLog.Write(ctx.Trace, "Chain", $"trigger={trigger} child={mech.GetType().Name} retarget={chain.requireRetarget} source={chain.targetSource} target={next}");
                 var child = new SkillCommand(ctx.Caster, chain.mode,
-                    new FixedVector2(ctx.Caster.position), mech, ctx.Damage, next, ctx.Var, TargetPolicy.From(mech).IsRelative ? mech.Mask : ctx.Mech.Mask, ctx.Exit,
+                    new FixedVector2(ctx.Caster.position), mech, ctx.Damage, next, ctx.Var, ctx.Exit,
                     ctx.OriginCastPosition, trace: ctx.Trace.Command(), source: $"{ctx.Source}/{trigger}[{childIndex}]");
                 GameplayTraceHooks.Observe(TraceCategory.Mechanism,child.Trace,"ChainRequested",r=> {
                     r.values=new[]{TraceValue.Integer("childIndex",childIndex),TraceValue.Text("source",trigger),TraceValue.Boolean("retarget",chain.requireRetarget),

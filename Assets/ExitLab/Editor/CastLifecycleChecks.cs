@@ -13,6 +13,7 @@ using NoWebGame.Combat.Presentation;
 using NoWebGame.Combat.Runtime;
 using NoWebGame.Combat.Stats;
 using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
 using NoWebGame.Movement;
 using NoWebGame.Movement.Travel;
 using NoWebGame.Systems.Time;
@@ -46,18 +47,19 @@ namespace ExitLab
         private static bool _expectFailure;
         private sealed class Probe : DummyMechanism
         {
+            public Probe() => ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.Self);
             public int Count;
             public Action<CastContext> Action;
             protected override void ExecuteCore(CastContext ctx) { Count++; Action?.Invoke(ctx); }
         }
-        private sealed class Broken : INewMechanism
+        private sealed class Broken : INewMechanism, IRelativeTargeting
         {
+            public TargetPolicy Targeting => new(TargetPolicy.CurrentVersion, TargetRelationMask.Self);
             public bool Input;
             public short CooldownTicks => Input ? throw new Exception("ExpectedLifecycleInput") : (short)0;
             public byte DelayTicks => throw new Exception("ExpectedLifecycleSchedule");
             public float MinRange => 0;
             public float MaxRange => 0;
-            public LayerMask Mask => 0;
             public void Execute(CastContext ctx) { }
         }
         private sealed class BrokenDisplay : IEffectDisplayer
@@ -333,6 +335,7 @@ namespace ExitLab
             var child = ProbeFor(); var pending = ProbeFor(5);
             var dash = new DashMechanism { durationTicks = 2, speed = 0, preventActivation = true,
                 onExpire = new List<MechanismData> { new() { mechanism = child, mode = TargetMode.TowardsSelf } } };
+            dash.ConfigureRelativeTargets(TargetRelationMask.Self);
             var bindings = (Dictionary<SkillSlot, SkillBinding>)Get(attack, "_skills");
             bindings[SkillSlot.Skill1] = new SkillBinding { skillData = seed.Bind(pending, 10, SkillSlot.Skill1) };
             bindings[SkillSlot.Skill2] = new SkillBinding { skillData = seed.Bind(dash, 10, SkillSlot.Skill2) };
@@ -364,7 +367,8 @@ namespace ExitLab
             typeof(SummonEntityBase).GetField("targetResolver", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(summon, f.Resolver);
             typeof(SummonEntityBase).GetField("commandCollector", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(summon, f.Collector);
             summonGo.SetActive(true);
-            summon.Init(new CastContext(new SummonMechanism(), seed.Owner.transform, SkillTarget.At(Vector2.zero), default));
+            var spawn = new SummonMechanism(); spawn.ConfigureRelativeTargets(TargetRelationMask.None);
+            summon.Init(new CastContext(spawn, seed.Owner.transform, SkillTarget.At(Vector2.zero), default));
             var attack = (Attacker)typeof(SummonEntityBase).GetField("_attacker", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(summon);
             ((Dictionary<SkillSlot, SkillBinding>)Get(attack, "_skills"))[SkillSlot.Attack] = new SkillBinding { skillData = skill };
             VerifyReenable(summonGo, attack, f, p, "Summon");
@@ -388,6 +392,7 @@ namespace ExitLab
             {
                 area = f.Go("Executed area").AddComponent<AreaEntity>();
                 var mech = new AreaMechanism { lifeTick = 20, onExpire = new List<MechanismData> { new() { mechanism = child, mode = TargetMode.TowardsSelf } } };
+                mech.ConfigureRelativeTargets(TargetRelationMask.None);
                 area.Init(new CastContext(mech, ctx.Caster, ctx.Target, ctx.Damage, originCastPosition: ctx.OriginCastPosition));
             };
             a.Bind(p); a.Cast(SkillSlot.Attack); f.Step();
@@ -407,6 +412,7 @@ namespace ExitLab
                 go.AddComponent<CircleCollider2D>().isTrigger = true; projectile = go.AddComponent<ProjectileEntity>();
                 var mech = new ProjectileMechanism { lifeTick = 15, speed = 1,
                     onExpire = new List<MechanismData> { new() { mechanism = child, mode = TargetMode.TowardsCoordinate } } };
+                mech.ConfigureRelativeTargets(TargetRelationMask.None);
                 projectile.Init(new CastContext(mech, ctx.Caster, SkillTarget.At(new Vector2(100, 100)), default, originCastPosition: ctx.OriginCastPosition));
             };
             a.Bind(root); a.Cast(SkillSlot.Attack); f.Step();

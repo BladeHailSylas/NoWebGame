@@ -1,4 +1,5 @@
 using NoWebGame.Combat.Effects.Runtime;
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using NoWebGame.Combat.Mechanisms;
 using NoWebGame.Combat.Stacks.Definitions;
 using NoWebGame.Entities.Core;
@@ -58,11 +59,11 @@ namespace ExitLab
         private static T Relative<T>(TargetRelationMask mask) where T : NewMechanism, new()
         {
             var mech = new T();
-            JsonUtility.FromJsonOverwrite("{\"maxRange\":10000,\"mask\":{\"m_Bits\":128}}", mech);
+            JsonUtility.FromJsonOverwrite("{\"maxRange\":10000}", mech);
             mech.ConfigureRelativeTargets(mask);
             return mech;
         }
-        private static List<MechanismData> Follow() => new() { new MechanismData { mechanism = new DummyMechanism(), mode = TargetMode.TowardsEntity } };
+        private static List<MechanismData> Follow() => new() { new MechanismData { mechanism = Relative<DummyMechanism>(TargetRelationMask.None), mode = TargetMode.TowardsEntity } };
 
         [MenuItem("Tools/ExitLab/Check Relative Target Pipeline")]
         public static void Run()
@@ -83,10 +84,13 @@ namespace ExitLab
                 Physics2D.simulationMode = SimulationMode2D.Script;
                 Physics2D.queriesHitTriggers = true;
                 Physics2D.queriesStartInColliders = true;
+                using var audit = new TargetPolicyAudit(TraceRecorder.IsEnabled(TraceCategory.Mechanism) ? "pipeline-on" : "pipeline-off");
                 SelectionAndEffects();
+                SummonChainChecks();
                 QueryChecks();
                 TravelChecks();
                 PolicyChecks();
+                audit.RequireCurrent();
                 SerializationChecks();
                 Debug.Log($"RelativeTargetPipelineChecks PASS {Results.Count}");
             }
@@ -100,6 +104,110 @@ namespace ExitLab
             }
         }
 
+        // 별도 검증 사본에서 같은 시나리오를 두 번 실행합니다. 기존 회귀 검사의
+        // SpatialTenCycles는 자체 증거 세션을 열므로 비교 대상은 그 이전의 타깃 검사입니다.
+        public static void RunTargetIntegration()
+        {
+            if (!Application.isBatchMode || !File.Exists("TargetMaskMigrationTestCopy.marker"))
+                throw new InvalidOperationException("Validation copy only");
+            var output = Path.Combine(File.ReadAllText("g1-output-path.txt").Trim(), "targets");
+            Directory.CreateDirectory(output);
+            foreach (var mode in new[] { "off", "on" })
+            {
+                TraceRecorder.Stop();
+                if (mode == "on")
+                    TraceRecorder.Start(new TraceOptions { DirectoryPath = output, SourceLabel = "W5",
+                        QueueRecords = 32768, QueueBytes = 64 * 1024 * 1024, CloseMilliseconds = 1000 });
+                var session = TraceRecorder.Current;
+                try
+                {
+                    CastPreparationChecks.Run();
+                    File.Copy(Path.GetFullPath(Application.dataPath + "/../../cast-preparation-edit.txt"),
+                        Path.Combine(output, mode + "-casts.txt"), true);
+                    Run();
+                    File.WriteAllLines(Path.Combine(output, mode + "-pipeline.txt"), Results);
+                }
+                finally
+                {
+                    TraceRecorder.Stop();
+                    if (mode == "on" && (session == null || !System.Threading.SpinWait.SpinUntil(
+                        () => session.WorkerFinished, 5000) || session.Health().incomplete))
+                        throw new InvalidOperationException("Incomplete W5 trace");
+                }
+                if (mode == "on")
+                {
+                    var phases = File.ReadLines(session.FilePath).Select(line => JsonUtility.FromJson<TraceRecord>(line))
+                        .Where(row => row.eventName == "TargetPrepared" &&
+                            row.values.Any(v => v.name == "mode" && v.text == "TowardsSelf") &&
+                            row.phase is "query" or "selected" or "rejected")
+                        .Select(row => row.phase).ToArray();
+                    if (!phases.Contains("selected") || !phases.Contains("rejected") || phases.Length % 2 != 0)
+                        throw new InvalidOperationException("Self selection outcomes missing");
+                    for (int i = 0; i < phases.Length; i += 2)
+                        if (phases[i] != "query" || phases[i + 1] == "query")
+                            throw new InvalidOperationException("Self query must have exactly one outcome");
+                    Debug.Log($"TowardsSelf trace PASS {phases.Length / 2} pairs");
+                }
+            }
+            foreach (var suite in new[] { "casts", "pipeline" })
+            {
+                string[] Read(string mode) => File.ReadAllLines(Path.Combine(output, mode + "-" + suite + ".txt"));
+                if (!Read("off").SequenceEqual(Read("on")))
+                    throw new InvalidOperationException("Trace parity failed: " + suite);
+            }
+            Debug.Log("W5 target integration PASS");
+        }
+
+        private sealed class RecipientProbe : DummyMechanism
+        {
+            public SkillTarget Received;
+            protected override void ExecuteCore(CastContext ctx) => Received = ctx.Target;
+        }
+
+        private static void SummonChainChecks()
+        {
+            using var f = new Fixture();
+            var owner = f.Actor("Foe", -2);
+            var victim = f.Actor("You", 2, true);
+            var go = f.Go("S", 0);
+            go.AddComponent<Rigidbody2D>(); f.Collider(go.transform);
+            var summon = go.AddComponent<SummonEntity>();
+            var spawn = Relative<SummonMechanism>(TargetRelationMask.None);
+            summon.Init(new CastContext(spawn, owner.transform, SkillTarget.At(f.At(0)), default));
+            var runner = new SkillRunner(f.Services.GetComponent<TargetResolver>());
+            var hit = Relative<StackMechanism>(TargetRelationMask.Enemy);
+            var direct = Relative<StackMechanism>(TargetRelationMask.Ally);
+            var self = Relative<RecipientProbe>(TargetRelationMask.Self);
+            var attack = Relative<DamageMechanism>(TargetRelationMask.Enemy);
+            attack.damageValue = 100;
+            attack.onHit = new()
+            {
+                new MechanismData { mechanism = hit, mode = TargetMode.TowardsOwner },
+                new MechanismData { mechanism = self, mode = TargetMode.TowardsCaster, requireRetarget = true },
+                new MechanismData { mechanism = direct, mode = TargetMode.TowardsOwner, requireRetarget = true }
+            };
+            Physics2D.SyncTransforms();
+            var request = new SkillCommand(go.transform, TargetMode.AutoDetection, default, attack, default);
+            Check(runner.TryPrepareRoot(request, out var root, out _) && root.Target.Matches(victim), "S selects B");
+            runner.Activate(root);
+            Check(victim.HitCount == 1 && victim.LastDamage.Attacker == go.transform && f.Commands.Count == 3,
+                "S damages B and creates three children");
+            foreach (var child in f.Commands.ToArray()) runner.Activate(child);
+            Check(victim.StackCount == 1 && victim.LastApplier == go.transform, "B inherits hit and S applies stack");
+            Check(self.Received.Matches(summon), "Caster retarget selects S");
+            Check(owner.StackCount == 1 && owner.LastApplier == go.transform, "Owner retarget selects P and S applies stack");
+
+            // Position과 Entity가 같은 위치여도 Entity 전용 효과는 자동 탐색하지 않습니다.
+            foreach (var effect in new NewMechanism[] { attack, hit })
+            {
+                effect.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+                runner.Activate(new SkillCommand(go.transform, TargetMode.TowardsCoordinate, default, effect,
+                    default, worldPoint: victim.transform.position));
+            }
+            Check(victim.HitCount == 1 && victim.StackCount == 1 && f.Commands.Count == 3,
+                "Position alone never delivers Damage or Stack to overlapping B");
+        }
+
         private static void SelectionAndEffects()
         {
             using var f = new Fixture();
@@ -108,7 +216,7 @@ namespace ExitLab
             var enemy = f.Actor("You", 2, true);
             var resolver = f.Services.GetComponent<TargetResolver>();
             var attack = Relative<DamageMechanism>(TargetRelationMask.Enemy);
-            var req = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsEntity, 0, targeting: attack.Targeting);
+            var req = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsEntity, targeting: attack.Targeting);
             Physics2D.SyncTransforms();
             var found = resolver.ResolveRelativeAt(req, enemy.transform.position);
             Check(found.Target.Matches(enemy), "overlapping ally does not hide enemy with Default child collider");
@@ -118,11 +226,24 @@ namespace ExitLab
             caster.targetable = false;
             Check(resolver.ResolveRelativeAt(req, enemy.transform.position).Found, "untargetable caster still has relationship information");
             caster.targetable = true;
-            var selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0, targeting: attack.Targeting);
+            var selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, targeting: attack.Targeting);
             Check(!resolver.ResolveTarget(selfReq).Found, "TowardsSelf requires Self");
             attack.ConfigureRelativeTargets(TargetRelationMask.Self);
-            selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0, targeting: attack.Targeting);
+            selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, targeting: attack.Targeting);
             Check(resolver.ResolveTarget(selfReq).Target.Matches(caster), "TowardsSelf selects exact Entity");
+            var gate = new DetectMechanism { requiredMode = TargetMode.TowardsSelf };
+            using (var selfAudit = new TargetPolicyAudit("legacy-self"))
+            {
+                var legacy = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf);
+                Check(resolver.ResolveTarget(legacy).RequestError == "InvalidPolicy", "legacy Self rejected");
+                Check(resolver.Detect(caster.transform, gate).RequestError == "InvalidPolicy", "legacy Detect cannot trigger miss chain");
+                Check(selfAudit.Legacy == 2, "audit detects both legacy selections");
+            }
+            gate.ConfigureRelativeTargets(TargetRelationMask.Self);
+            Check(resolver.Detect(caster.transform, gate).Target.Matches(caster), "relative Self Detect selects caster");
+            caster.targetable = false;
+            Check(!resolver.ResolveTarget(selfReq).Found, "relative Self rejects unavailable caster");
+            caster.targetable = true;
             attack.damageValue = 100;
             var runner = new SkillRunner(resolver);
             runner.Activate(new SkillCommand(caster.transform, TargetMode.TowardsEntity, default, attack, default, SkillTarget.ForEntity(friend)));
@@ -145,13 +266,19 @@ namespace ExitLab
             var parent = Relative<DummyMechanism>(TargetRelationMask.Enemy);
             var child = Relative<DamageMechanism>(TargetRelationMask.Ally);
             var ctx = new CastContext(parent, caster.transform, SkillTarget.ForEntity(enemy), default, originCastPosition: new Vector2(5, 7));
+            using (var rejected = new TargetPolicyAudit("legacy-child"))
+            {
+                var before = f.Commands.Count;
+                SkillUtils.ActivateChain(new[] { new MechanismData { mechanism = new DamageMechanism() } }, ctx);
+                Check(f.Commands.Count == before && rejected.Legacy == 1, "legacy child cannot inherit parent mask");
+            }
             SkillUtils.ActivateChain(new[] { new MechanismData { mechanism = child, mode = TargetMode.TowardsEntity, requireRetarget = true } }, ctx);
             var cmd = f.Commands.Last();
             Check(!cmd.Target.IsResolved && cmd.Targeting.Relations == TargetRelationMask.Ally, "retarget child owns its mask and discards old target");
-            var childResult = resolver.ResolveRelativeAt(new TargetRequest(cmd.Caster, 0, 10, cmd.TargetMode, cmd.Mask, targeting: cmd.Targeting), enemy.transform.position);
+            var childResult = resolver.ResolveRelativeAt(new TargetRequest(cmd.Caster, 0, 10, cmd.TargetMode, targeting: cmd.Targeting), enemy.transform.position);
             Check(childResult.Target.Matches(friend), "retarget Ally finds friend rather than parent enemy");
             friend.gameObject.SetActive(false); Physics2D.SyncTransforms();
-            Check(!resolver.ResolveRelativeAt(new TargetRequest(cmd.Caster, 0, 10, cmd.TargetMode, cmd.Mask, targeting: cmd.Targeting), enemy.transform.position).Found && !cmd.Target.IsResolved,
+            Check(!resolver.ResolveRelativeAt(new TargetRequest(cmd.Caster, 0, 10, cmd.TargetMode, targeting: cmd.Targeting), enemy.transform.position).Found && !cmd.Target.IsResolved,
                 "failed retarget does not reuse parent target");
             friend.gameObject.SetActive(true);
             Check(cmd.OriginCastPosition == new Vector2(5, 7) && cmd.Caster == caster.transform, "chain preserves origin and Caster");
@@ -210,7 +337,7 @@ namespace ExitLab
                 if (area)
                 {
                     Invoke(area, "ActivateInterval");
-                    Check(f.Commands.Count == 2, kind + " next interval may hit same Entity again");
+                    Check(f.Commands.Count == 2 && f.Commands[1].Target.Matches(enemy), kind + " next interval forwards actual hit Entity");
                     // 검사에서 직접 구독을 정리하여 다른 Fixture의 Tick으로 영역을 갱신하지 않습니다.
                     var handler = (Action<long>)Delegate.CreateDelegate(typeof(Action<long>), area, "TickHandler");
                     GameTime.Ticker.OnTick -= handler;
@@ -239,7 +366,7 @@ namespace ExitLab
                 var body = f.Go("projectile", 0); var rb = body.AddComponent<Rigidbody2D>(); rb.bodyType = RigidbodyType2D.Kinematic;
                 var col = body.AddComponent<CircleCollider2D>(); col.radius = .1f; col.isTrigger = true;
                 var mech = Relative<ProjectileMechanism>(TargetRelationMask.Enemy); var hits = new List<Entity>();
-                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.ForEntity(target), default), 120, false, TargetPolicy.WallLayers, 128, hits.Add);
+                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.ForEntity(target), default), 120, false, TargetPolicy.WallLayers, hits.Add);
                 Physics2D.SyncTransforms(); travel.Advance(); Physics2D.Simulate(.02f);
                 Check(travel.AfterPhysics()?.Cause == ExitCause.WallBlocked && hits.Count == 0, "Travel wall wins equal-distance Entity hit");
             }
@@ -249,7 +376,7 @@ namespace ExitLab
                 var body = f.Go("projectile", 0); var rb = body.AddComponent<Rigidbody2D>(); rb.bodyType = RigidbodyType2D.Kinematic;
                 var col = body.AddComponent<CircleCollider2D>(); col.radius = .1f; col.isTrigger = true;
                 var mech = Relative<ProjectileMechanism>(TargetRelationMask.None); var hits = new List<Entity>();
-                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.At(f.At(2)), default), 120, false, TargetPolicy.WallLayers, 128, hits.Add);
+                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.At(f.At(2)), default), 120, false, TargetPolicy.WallLayers, hits.Add);
                 Physics2D.SyncTransforms(); travel.Advance(); Physics2D.Simulate(.02f);
                 Check(travel.AfterPhysics()?.Cause == ExitCause.PositionReached && hits.Count == 0, "None permits coordinate travel without Entity hit");
             }
@@ -266,7 +393,7 @@ namespace ExitLab
                 var col = body.AddComponent<CircleCollider2D>(); col.radius = .1f; col.isTrigger = true;
                 var hits = new List<Entity>();
                 var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.ForEntity(enemy), default), 60, pierce,
-                    TargetPolicy.WallLayers, LayerMask.GetMask("Foe"), hits.Add);
+                    TargetPolicy.WallLayers, hits.Add);
                 Physics2D.SyncTransforms();
                 TravelResult? result = null;
                 for (var i = 0; i < 8 && !result.HasValue; i++)
@@ -282,7 +409,7 @@ namespace ExitLab
                 var body = f.Go("projectile", 0); var rb = body.AddComponent<Rigidbody2D>(); rb.bodyType = RigidbodyType2D.Kinematic;
                 var col = body.AddComponent<CircleCollider2D>(); col.radius = .1f; col.isTrigger = true;
                 var mech = Relative<ProjectileMechanism>(mask); var hits = new List<Entity>();
-                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.At(f.At(3)), default), 60, false, TargetPolicy.WallLayers, 128, hits.Add);
+                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.At(f.At(3)), default), 60, false, TargetPolicy.WallLayers, hits.Add);
                 Physics2D.SyncTransforms(); travel.Advance(); Physics2D.Simulate(.02f); var result = travel.AfterPhysics();
                 Check(hits.Count == (mask == TargetRelationMask.Self ? 1 : 0), "Projectile Caster Self permission " + mask);
                 if (mask != TargetRelationMask.Self) Check(!result.HasValue, "rejected caster does not stop projectile " + mask);
@@ -295,7 +422,7 @@ namespace ExitLab
                 var col = body.AddComponent<CircleCollider2D>(); col.radius = .1f; col.isTrigger = true;
                 var mech = Relative<ProjectileMechanism>(TargetRelationMask.Enemy);
                 var hits = new List<Entity>();
-                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.ForEntity(target), default), 120, false, TargetPolicy.WallLayers, 128, hits.Add);
+                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.ForEntity(target), default), 120, false, TargetPolicy.WallLayers, hits.Add);
                 // 이동 검사 뒤, 도착 검사 전에 Collider가 나타나는 경우로 Overlap 경로를 독립 검증합니다.
                 target.gameObject.SetActive(false); Physics2D.SyncTransforms();
                 // Entity는 활성 상태로 유지하고 Collider만 제외합니다.
@@ -312,7 +439,7 @@ namespace ExitLab
                 var col = body.AddComponent<CircleCollider2D>(); col.radius = .1f; col.isTrigger = true;
                 var mech = Relative<ProjectileMechanism>(TargetRelationMask.None);
                 var hits = new List<Entity>();
-                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.ForEntity(target), default), 120, false, TargetPolicy.WallLayers, 128, hits.Add);
+                var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.ForEntity(target), default), 120, false, TargetPolicy.WallLayers, hits.Add);
                 Physics2D.SyncTransforms(); travel.Advance(); Physics2D.Simulate(.02f);
                 Check(!travel.AfterPhysics().HasValue && hits.Count == 0, "rejected designated Entity does not cause arrival termination");
             }
@@ -326,7 +453,7 @@ namespace ExitLab
             var stats = new StatsBridge(context, new BaseStatsContainer(10000, 0, 0, 0, 100, 0, 0));
             var storage = new VariableStorage(); var stack = new StackManager(context, storage);
             var filter = new InteractionFilter(victim, stats, stack);
-            void Damage(Transform source) => filter.FilterDamage(new DamageData(DamageType.Fixed, 100, 100, attacker: source, useRelationPolicy: true));
+            void Damage(Transform source) => filter.FilterDamage(new DamageData(DamageType.Fixed, 100, 100, attacker: source));
             Damage(caster.transform); Check(stats.Stats.Health == 10000, "Enemy receiver permission required");
             foreach (var name in new[] { "AllowEnemyDamage", "AllowNeutralDamage", "AllowOwnerDamage" })
             {
@@ -362,9 +489,14 @@ namespace ExitLab
                 var actual = go.AddComponent<SummonEntity>();
                 var mechanism = new SummonMechanism();
                 if (relative) mechanism.ConfigureRelativeTargets(TargetRelationMask.None);
+                using var control = relative ? null : new TargetPolicyAudit("legacy-summon");
                 actual.Init(new CastContext(mechanism, caster.transform, SkillTarget.At(f.At(6)), default));
-                Check(actual.Owner == caster.transform && actual.RelationProfile == (relative ? EntityRelationProfile.ExplicitNeutral : EntityRelationProfile.LegacyLayer),
-                    "real Summon.Init respects transition mode " + relative);
+                if (!relative) Check(control.Legacy == 1, "audit detects legacy summon");
+                if (relative)
+                    Check(actual.Owner == caster.transform && actual.RelationProfile == EntityRelationProfile.ExplicitNeutral,
+                        "summon copies owner affiliation");
+                else
+                    Check(!actual.Owner && go.layer == 0, "legacy summon rejected without You fallback");
             }
         }
 
@@ -372,10 +504,11 @@ namespace ExitLab
         {
             var legacy = new DamageMechanism();
             JsonUtility.FromJsonOverwrite("{\"mask\":{\"serializedVersion\":2,\"m_Bits\":128}}", legacy);
-            Check(!legacy.Targeting.IsRelative && legacy.Mask.value == 128, "missing schema preserves legacy LayerMask");
+            Check(!legacy.TryExecute(new CastContext(legacy, null, default, default)), "legacy direct execution rejected");
+            Check(!legacy.Targeting.IsValid && legacy.Targeting.Version == 0, "old LayerMask alone cannot authorize targeting");
             var relative = Relative<DamageMechanism>(TargetRelationMask.None);
             var copy = JsonUtility.FromJson<DamageMechanism>(JsonUtility.ToJson(relative));
-            Check(copy.Targeting.IsRelative && copy.Targeting.Relations == TargetRelationMask.None && copy.Mask.value == 128, "None is explicit new setting not unmigrated marker");
+            Check(copy.Targeting.IsValid && copy.Targeting.Relations == TargetRelationMask.None, "None is explicit new setting not unmigrated marker");
             Check(!new TargetPolicy(99, TargetRelationMask.Enemy).IsValid, "unknown version fails closed");
             Check(!new TargetPolicy(1, (TargetRelationMask)128).IsValid, "legacy bits never become relation bits");
         }

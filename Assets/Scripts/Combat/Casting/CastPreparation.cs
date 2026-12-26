@@ -30,17 +30,28 @@ namespace NoWebGame.Combat.Casting
             prepared = request;
             if (request.Preparation == CastPreparationState.RootTargetPrepared)
             { reason = "AlreadyPrepared"; return true; }
-            if (!TryResolveDeferred(request, out var target, out var mode, out reason)) return false;
-            prepared = request.WithPreparedTarget(target, mode);
-            GameplayTraceHooks.Target(prepared.Trace,target,mode.ToString(),prepared.Targeting,prepared.Mask.value,"root");
+            if (!TryResolveDeferred(request, out var target, out var mode, out var offset, out reason)) return false;
+            prepared = request.WithPreparedTarget(target, mode, offset);
+            GameplayTraceHooks.Target(prepared.Trace,target,mode.ToString(),prepared.Targeting,"root");
             AttackLog.Write(prepared.Trace, "TargetPrepared", $"target={target} mode={mode} origin=Deferred commit=NotPerformed");
             return true;
         }
 
-        internal bool TryResolveDeferred(in SkillCommand cmd, out SkillTarget target, out TargetMode mode, out string reason)
+        internal bool TryResolveDeferred(in SkillCommand cmd, out SkillTarget target, out TargetMode mode, out UnityEngine.Vector2? offset, out string reason)
         {
-            target = cmd.Target; mode = cmd.TargetMode; reason = "Allowed";
+            offset = null; target = cmd.Target; mode = cmd.TargetMode; reason = "Allowed";
             if (!cmd.Caster || cmd.Mech == null) { reason = "MissingCasterOrMechanism"; return false; }
+            // 상속된 Target은 기존 우선순위를 유지하되, 별도의 입력과 섞지 않습니다.
+            var selectionMode = cmd.Mech is DetectMechanism gate ? gate.requiredMode : mode;
+            // 미해결 Entity 요청은 Resolver에서 거절 사유와 query 쌍을 기록합니다.
+            if (!cmd.Targeting.IsValid && (target.IsResolved || cmd.ExplicitTarget != null ||
+                selectionMode is TargetMode.TowardsCoordinate or TargetMode.TowardsMovement))
+            { reason = "InvalidPolicy"; return false; }
+            if (cmd.WorldPoint.HasValue && (selectionMode != TargetMode.TowardsCoordinate ||
+                target.IsResolved || cmd.ExplicitTarget != null))
+            { reason = "ConflictingCoordinateInput"; return false; }
+            if (cmd.ExplicitTarget != null && selectionMode == TargetMode.TowardsCoordinate)
+            { reason = "UnsupportedExplicitTargetMode"; return false; }
             if (cmd.ExplicitTarget != null)
             {
                 reason = cmd.ExplicitTarget.Validate(cmd.Caster, cmd.Mech);
@@ -52,22 +63,27 @@ namespace NoWebGame.Combat.Casting
             if (!_resolver) { reason = "MissingTargetResolver"; return false; }
             if (cmd.Mech is DetectMechanism detect)
             {
-                target = _resolver.Detect(cmd.Caster, detect, cmd.Trace).Target;
+                var detection = _resolver.Detect(cmd.Caster, detect, cmd.Trace, cmd.WorldPoint);
+                if (detection.RequestError != null) { reason = detection.RequestError; return false; }
+                target = detection.Target;
+                offset = detection.MovementOffset;
                 mode = detect.requiredMode;
                 // 미발견을 발동 거부로 바꾸지 않습니다. 실행 시 onNotFound로 전달합니다.
                 return true;
             }
             var request = new TargetRequest(cmd.Caster, cmd.Mech.MinRange, cmd.Mech.MaxRange,
-                mode, cmd.Mask, cmd.Trace, cmd.Targeting);
+                mode, cmd.Trace, cmd.Targeting, cmd.WorldPoint);
             var result = _resolver.ResolveTarget(request);
-            if (!result.Found) { reason = "TargetNotFound"; return false; }
+            if (!result.Found) { reason = result.RequestError ?? "TargetNotFound"; return false; }
             target = result.Target;
+            offset = result.MovementOffset;
             return true;
         }
 
         internal static string ValidatePrepared(in SkillCommand cmd)
         {
             if (!cmd.Caster || cmd.Mech == null) return "MissingCasterOrMechanism";
+            if (!cmd.Targeting.IsValid) return "InvalidPolicy";
             if (cmd.ExplicitTarget != null)
             {
                 var reason = cmd.ExplicitTarget.ValidateExecution(cmd.Caster, cmd.Mech);
@@ -77,8 +93,8 @@ namespace NoWebGame.Combat.Casting
             // Detect는 무효 Entity와 미발견도 실패 분기로 처리하는 제어 노드입니다.
             if (cmd.Mech is DetectMechanism) return "Allowed";
             if (!cmd.Target.IsValid) return "PreparedTargetLost";
-            if (cmd.Target.Kind == TargetKind.Entity && cmd.Targeting.IsRelative &&
-                !cmd.Targeting.Allows(cmd.Caster, cmd.Target.Entity)) return "PreparedTargetRelationMismatch";
+            if (cmd.Target.Kind == TargetKind.Entity && (!cmd.Targeting.AcceptsVersion("Prepared") ||
+                !cmd.Targeting.Allows(cmd.Caster, cmd.Target.Entity))) return "PreparedTargetRelationMismatch";
             // 선택 사거리는 다시 검사하지 않습니다. 실제 공격/이동 제한은 Mechanism이 유지합니다.
             return "Allowed";
         }

@@ -7,6 +7,7 @@ using NoWebGame.Entities.Player;
 using NoWebGame.Moves;
 using NoWebGame.Combat.Casting;
 using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
 using NoWebGame.Combat.Definitions;
 using NoWebGame.Combat.Spatial;
 using NoWebGame.Combat.Actions;
@@ -359,6 +360,7 @@ namespace ExitLab
             {
                 f.Start(SkillTarget.At(new Vector2(4, 0))); f.Tick();
                 var teleport = new TeleportMechanism();
+                teleport.ConfigureRelativeTargets(TargetRelationMask.None);
                 f.Mover.Teleport(new TeleportContract(new CastContext(teleport, f.Body.transform, SkillTarget.At(Vector2.zero), default,
                     originCastPosition: f.Body.transform.position)));
                 f.Physics(); f.Drain();
@@ -384,9 +386,11 @@ namespace ExitLab
             {
                 var e = f.Target(3, false); f.Start(SkillTarget.ForEntity(e)); e.targetable = false; f.Step(); f.Drain();
                 var endPoint = default(Vector2); var seen = false; var live = false;
-                var positional = new Marker { action = ctx => { seen = true; live = ctx.Target.TryGetPosition(out endPoint); } };
+                var positional = new Marker { relations = TargetRelationMask.Self, action = ctx => { seen = true; live = ctx.Target.TryGetPosition(out endPoint); } };
                 SkillUtils.ActivateChain(new[] { new MechanismData { mechanism = positional, targetSource = ChainTargetSource.ExitPosition } }, f.LastInterrupted);
-                SkillUtils.ActivateChain(new[] { new MechanismData { mechanism = new DamageMechanism() } }, f.LastInterrupted);
+                var damage = new DamageMechanism();
+                damage.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+                SkillUtils.ActivateChain(new[] { new MechanismData { mechanism = damage } }, f.LastInterrupted);
                 f.Drain();
                 Check(seen && live && endPoint == f.Result.Value.Position, "TargetLost follow-up explicitly uses exit Position");
                 Check(_errors.Count == 0, "invalid Entity damage follow-up is safe");
@@ -401,7 +405,7 @@ namespace ExitLab
             {
                 var e = f.Target(2, false);
                 var observedEntity = Vector2.zero; var observedPosition = Vector2.zero;
-                var entityMarker = new Marker { delay = 2, action = ctx => ctx.Target.TryGetPosition(out observedEntity) };
+                var entityMarker = new Marker { relations = TargetRelationMask.Enemy, delay = 2, action = ctx => ctx.Target.TryGetPosition(out observedEntity) };
                 var positionMarker = new Marker { delay = 2, action = ctx => ctx.Target.TryGetPosition(out observedPosition) };
                 CommandBridge.Enqueue(new SkillCommand(f.Caster, TargetMode.TowardsEntity, default, entityMarker, default, SkillTarget.ForEntity(e)));
                 CommandBridge.Enqueue(new SkillCommand(f.Caster, TargetMode.TowardsCoordinate, default, positionMarker, default, SkillTarget.At(new Vector2(2, 0))));
@@ -429,6 +433,7 @@ namespace ExitLab
                         onInterrupted = new() { new() { mechanism = new Marker { action = _ => exits++ } } } };
                     typeof(NewMechanism).GetField("delayTicks", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(mech, (byte)2);
                     typeof(NewMechanism).GetField("cooldownTicks", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(mech, (short)30);
+                    mech.ConfigureRelativeTargets(TargetRelationMask.Self);
                     mech.ConfigureDestination(new DestinationSettings { mode = DestinationMode.BasePosition,
                         position = new BasePositionData { anchor = BasePositionAnchor.CasterPosition, distance = 1, angleDegrees = intoWall ? 0 : 180 } });
                     skill.ManaCost = 10; skill.mechanismData = new MechanismData { mechanism = mech, mode = TargetMode.TowardsSelf };
@@ -479,6 +484,7 @@ namespace ExitLab
                 var player = go.AddComponent<PlayerEntity>(); player.InstallSpec(spec); go.SetActive(true);
                 var mover = (Mover)typeof(PlayerEntity).GetField("_mover", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player);
                 var mech = new DashMechanism { durationTicks = 120, speed = 60, callbackMode = ExitCallbackMode.Classified };
+                mech.ConfigureRelativeTargets(TargetRelationMask.None);
                 mech.Execute(new CastContext(mech, go.transform, SkillTarget.At(new Vector2(.4f, 0)), default,
                     originCastPosition: go.transform.position));
                 GameTime.Ticker.Step(); Physics2D.Simulate(1f / 60); TravelPhysicsObserver.NotifyManualSimulationCompleted();
@@ -502,6 +508,7 @@ namespace ExitLab
                 var mech = new ProjectileMechanism { projectilePrefab = prefab.GetComponent<ProjectileEntity>(), speed = 60, lifeTick = 120,
                     callbackMode = ExitCallbackMode.Classified,
                     onCompleted = new List<MechanismData> { new() { mechanism = new Marker { action = _ => completions++ } } } };
+                mech.ConfigureRelativeTargets(TargetRelationMask.None);
                 mech.Execute(new CastContext(mech, f.Caster, SkillTarget.At(new Vector2(.4f, 0)), default,
                     originCastPosition: f.Caster.position));
                 var projectile = Object.FindFirstObjectByType<ProjectileEntity>();
@@ -580,15 +587,17 @@ namespace ExitLab
         }
 
         [Serializable]
-        public sealed class Marker : INewMechanism
+        public sealed class Marker : INewMechanism, IRelativeTargeting
         {
+            // 콜백 기록 전용이며 직접 효과는 없습니다.
+            public TargetRelationMask relations = TargetRelationMask.None;
+            public TargetPolicy Targeting => new(TargetPolicy.CurrentVersion, relations);
             public Action<CastContext> action;
             public byte delay;
             public short CooldownTicks => 0;
             public byte DelayTicks => delay;
             public float MinRange => 0;
             public float MaxRange => 100;
-            public LayerMask Mask => 1 << 7;
             public void Execute(CastContext ctx) => action?.Invoke(ctx);
         }
 
@@ -613,6 +622,8 @@ namespace ExitLab
             {
                 this.dash = dash;
                 caster = Make("caster");
+                caster.layer = LayerMask.NameToLayer("You");
+                caster.AddComponent<ExitLabEntity>();
                 var services = Make("collector");
                 services.AddComponent<TargetResolver>(); collector = services.AddComponent<CommandCollector>();
                 if (dash) GameTime.Ticker.OnTick += DashTick;
@@ -658,6 +669,7 @@ namespace ExitLab
                     var mech = new DashMechanism { speed = speed, penetrative = penetrative, durationTicks = lifetime,
                         callbackMode = legacy ? ExitCallbackMode.Legacy : ExitCallbackMode.Classified, timeoutPolicy = timeout,
                         onHit = onHit, onExpire = onExpire, onCompleted = onCompleted, onInterrupted = onInterrupted };
+                    mech.ConfigureRelativeTargets(TargetRelationMask.Enemy);
                     var ctx = new CastContext(mech, caster.transform, target, default, originCastPosition: caster.transform.position);
                     Context = ctx;
                     Mover = new Mover(null, null, Body, collider);
@@ -669,6 +681,7 @@ namespace ExitLab
                     var mech = new ProjectileMechanism { speed = speed, penetrative = penetrative, lifeTick = lifetime,
                         callbackMode = legacy ? ExitCallbackMode.Legacy : ExitCallbackMode.Classified, timeoutPolicy = timeout,
                         onHit = onHit, onExpire = onExpire, onCompleted = onCompleted, onInterrupted = onInterrupted };
+                    mech.ConfigureRelativeTargets(TargetRelationMask.Enemy);
                     Context = new CastContext(mech, caster.transform, target, default, originCastPosition: caster.transform.position);
                     Projectile.Init(Context);
                 }

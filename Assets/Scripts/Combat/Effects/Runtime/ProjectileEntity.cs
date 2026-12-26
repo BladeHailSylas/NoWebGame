@@ -39,7 +39,7 @@ namespace NoWebGame.Combat.Effects.Runtime
 
         public void Init(CastContext ctx)
         {
-            if (_completion != null || ctx.Mech is not ProjectileMechanism settings) return;
+            if (_completion != null || ctx.Mech is not ProjectileMechanism settings || !settings.Targeting.IsValid) return;
             if (!SpatialExecution.TryPrepare(ctx, out ctx, out _)) { Destroy(gameObject); return; }
             _ctx = ctx; _settings = settings; _completion = new TravelCompletion();
             GameplayTraceHooks.Effect(ctx,this,"started",null,transform.position,settings.lifeTick);
@@ -47,7 +47,7 @@ namespace NoWebGame.Combat.Effects.Runtime
             col = col ? col : GetComponent<Collider2D>();
             _speed = settings.speed;
             _location = new FixedVector2(rb.position);
-            _motor = new ThinMotor(rb, col) { wallMask = LayerMask.GetMask("Walls&Obstacles"), enemyMask = LayerMask.GetMask("Foe") };
+            _motor = new ThinMotor(rb, col) { wallMask = LayerMask.GetMask("Walls&Obstacles") };
             _travel = _motor.CreateTravel(ctx, _speed, settings.penetrative,
                 entity => SkillUtils.ActivateChain(settings.onHit, ctx, SkillTarget.ForEntity(entity), trigger: "onHit"));
             _observer = GetComponent<TravelPhysicsObserver>();

@@ -34,8 +34,9 @@ using Time = NoWebGame.Systems.Time;
 namespace NoWebGame.Entities.Summon
 {
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Moves.ObjectEntity", "Assembly-CSharp", "SummonEntityBase")]
-    public abstract class SummonEntityBase : Entity
+    public abstract class SummonEntityBase : Entity, IMovementInputSource
     {
+        public Vector2? MovementInput => _actBridge?.MovementInput;
         [Header("Configuration")]
         [SerializeField] [CanBeNull] private TargetResolver targetResolver;
         [SerializeField] [CanBeNull] private CommandCollector commandCollector;

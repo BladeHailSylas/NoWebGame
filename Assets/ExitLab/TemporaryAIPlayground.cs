@@ -54,6 +54,7 @@ namespace ExitLab
             _skill = ScriptableObject.CreateInstance<SkillData>();
             var damage = JsonUtility.FromJson<DamageMechanism>(
                 "{\"minRange\":250,\"maxRange\":3000,\"delayTicks\":2,\"damageValue\":100}");
+            damage.ConfigureRelativeTargets(TargetRelationMask.Enemy);
             _skill.mechanismData = new MechanismData { mechanism = damage, mode = TargetMode.TowardsEntity };
             _spec = ScriptableObject.CreateInstance<CharacterSpec>();
             _spec.baseHp = 10000; _spec.baseAttack = 100; _spec.baseSpeed = 1500;

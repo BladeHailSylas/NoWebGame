@@ -1445,7 +1445,7 @@ MonoBehaviour:
   randomSeed: 12345
   logAIDecisions: 0
   aiTargetRelations: 4
-  enableTriggerableStack: 1
+  enableTriggerableStack: 0
 --- !u!114 &863693150
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2617,7 +2617,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 60fe31796a0b4db8ad782dc80a9a73af, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NoWebGame.Combat.Targeting.Anchors.AnchorRegistry
-  capacity: 100
 --- !u!4 &2010725997
 Transform:
   m_ObjectHideFlags: 0

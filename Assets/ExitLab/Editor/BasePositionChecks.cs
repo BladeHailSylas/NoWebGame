@@ -43,6 +43,7 @@ namespace ExitLab
         { if (!value) throw new Exception(name); Results.Add("PASS " + name); }
         private sealed class Probe : ProjectileMechanism
         {
+            public Probe() => ConfigureRelativeTargets(TargetRelationMask.Enemy);
             public int Count; public CastContext Last;
             protected override void ExecuteCore(CastContext ctx) { Count++; Last = ctx; }
         }
@@ -138,9 +139,9 @@ namespace ExitLab
                 collector.EnqueueCommand(new SkillCommand(caster.transform, TargetMode.TowardsEntity, default, bad, default, SkillTarget.ForEntity(entity)));
                 GameTime.Ticker.Step(); GameTime.Ticker.Step();
                 Check(bad.Count == 0, "Abort prevents execution and collector consumes command");
-                var damage = new DamageMechanism(); damage.ConfigureDestination(Settings());
+                var damage = new DamageMechanism(); damage.ConfigureRelativeTargets(TargetRelationMask.Enemy); damage.ConfigureDestination(Settings());
                 Check(!damage.TryExecute(new CastContext(damage, caster.transform, SkillTarget.ForEntity(entity), default)), "Entity effect refuses Destination rather than replacing Target");
-                var ray = new RayMechanism(); ray.ConfigureDestination(Settings(distance: 0));
+                var ray = new RayMechanism(); ray.ConfigureRelativeTargets(TargetRelationMask.Enemy); ray.ConfigureDestination(Settings(distance: 0));
                 Check(!ray.TryExecute(new CastContext(ray, caster.transform, SkillTarget.ForEntity(entity), default)), "directional spatial execution at origin aborts");
                 var direct = new Probe(); direct.ConfigureDestination(Settings(distance: 0));
                 direct.Execute(new CastContext(direct, caster.transform, default, default));
@@ -192,7 +193,7 @@ namespace ExitLab
                     var col = body.AddComponent<CircleCollider2D>(); col.isTrigger = true; col.radius = .1f;
                     var mech = new ProjectileMechanism(); mech.ConfigureRelativeTargets(TargetRelationMask.Enemy);
                     if (fixedGoal) mech.ConfigureDestination(Settings(distance: 2));
-                    var hits = 0; var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.ForEntity(entity), default), 60, pierce, TargetPolicy.WallLayers, 128, _ => hits++);
+                    var hits = 0; var travel = new TravelMotion(rb, col, new CastContext(mech, caster.transform, SkillTarget.ForEntity(entity), default), 60, pierce, TargetPolicy.WallLayers, _ => hits++);
                     // Target 이동/소실 후에도 명시적 목적지는 처음 계산된 (2,0)입니다.
                     target.transform.position = new Vector2(4, 0); if (lost) target.SetActive(false);
                     Physics2D.SyncTransforms(); TravelResult? result = null;
@@ -217,7 +218,7 @@ namespace ExitLab
                 selected.transform.position = Vector2.up * 2; spatial.transform.position = Vector2.right * 2;
                 var target = selected.AddComponent<RelativeTargetTestEntity>(); var hit = spatial.AddComponent<RelativeTargetTestEntity>();
                 selected.AddComponent<CircleCollider2D>().radius = .15f; spatial.AddComponent<CircleCollider2D>().radius = .15f;
-                var child = new DummyMechanism(); var follows = new List<MechanismData> { new() { mechanism = child } };
+                var child = new DummyMechanism(); child.ConfigureRelativeTargets(TargetRelationMask.None); var follows = new List<MechanismData> { new() { mechanism = child } };
                 var queued = new List<SkillCommand>(); collector.CommandEnqueued += queued.Add;
                 NewMechanism[] mechanisms = { new MeleeMechanism { angleDeg = 60, onHit = follows }, new HitscanMechanism { onHit = follows }, new RayMechanism { onHit = follows } };
                 Physics2D.SyncTransforms();

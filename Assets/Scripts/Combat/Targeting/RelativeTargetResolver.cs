@@ -20,11 +20,15 @@ public partial class TargetResolver
             {
                 var self = TargetPolicy.EntityOf(request.Caster);
                 var allowed = request.Targeting.Allows(request.Caster, self);
+                // 이미 계산한 결과를 기록합니다. 관측을 위해 관계나 대상을 재조회하지 않습니다.
+                var reason = allowed ? "Allowed" : !request.Targeting.IsValid ? "InvalidPolicy" :
+                    !EntityIdentity.IsValid(self) ? "InvalidEntity" : "RelationDenied";
+                GameplayTraceHooks.TargetQuery(request, allowed ? "selected" : "rejected", reason, self);
                 return new TargetResolveResult(allowed ? SkillTarget.ForEntity(self) : default, request.CasterPos, allowed);
             }
             // 좌표는 관계를 갖지 않습니다. None이어도 이동·연출 좌표는 구할 수 있습니다.
             if (request.Mode == TargetMode.TowardsCursor)
-                return cursorResolver ? ResolveTowardsCursor(request) : new TargetResolveResult(default, request.CasterPos, false);
+                return ResolveTowardsCursor(request);
             if (request.Mode == TargetMode.TowardsEntity && Camera.main)
             {
                 var point = (Vector2)Camera.main.ScreenToWorldPoint(UnityEngine.Input.mousePosition);

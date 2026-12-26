@@ -268,6 +268,7 @@ namespace ExitLab
             var triggeredBuff = new StackMechanism { stack = buff }; triggeredBuff.ConfigureRelativeTargets(all);
             trigger.effect = new MechanismData { mechanism = new DummyMechanism { onHit = new List<MechanismData> {
                 new() { mechanism = triggeredBuff, mode = TargetMode.TowardsSelf } } } };
+            ((DummyMechanism)trigger.effect.mechanism).ConfigureRelativeTargets(TargetRelationMask.Self);
             var triggerStack = new StackMechanism { stack = trigger }; triggerStack.ConfigureRelativeTargets(all);
             var key = new StackKey(cc, caster.name, caster.transform);
             for (var hit = 1; hit <= 2; hit++)

@@ -33,9 +33,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 0
         durationTicks: 120
@@ -66,9 +63,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 0
         lifeTick: 240

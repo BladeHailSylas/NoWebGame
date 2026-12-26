@@ -54,7 +54,7 @@ namespace ExitLab
                 var legacyRows = new List<TargetMaskMigration.Row>();
                 var legacyPlan = TargetMaskMigration.AnalyzeText("memory-only", legacyMaskText, legacyRows);
                 Check(legacyRows.Count == 1 && legacyRows[0].Status == "CONVERT" && legacyRows[0].Relations == 4, ns + " legacy mask policy retained");
-                Check(legacyPlan.After.Contains("ns: " + ns + ",") && legacyPlan.After.Contains("targetRelations: 4"), ns + " policy tool preserves type identity");
+                Check(legacyPlan.After.Contains("ns: " + ns + ",") && legacyPlan.After.Contains("targetRelations: 4") && !legacyPlan.After.Contains("        mask:"), ns + " policy tool preserves type identity");
                 Check(Analyze(Entry(ns, "UnknownMechanism")).Any(r => r.Status == "REVIEW"), ns + " unknown type rejected");
                 Check(Analyze(Entry(ns).Replace("      type:", "     type:")).Any(r => r.Status == "REVIEW"), ns + " unsupported layout rejected");
             }

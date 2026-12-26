@@ -1,4 +1,5 @@
 using NoWebGame.Moves;
+using NoWebGame.Combat.Targeting;
 using NoWebGame.Entities.Relations;
 using System;
 using System.Collections.Generic;
@@ -14,8 +15,19 @@ using UnityEngine;
 
 namespace Editor
 {
+    // 빌드 전에는 진단만 합니다. 변환 및 파일 쓰기는 별도 승인된 작업입니다.
+    public sealed class TargetPolicyBuildAudit : UnityEditor.Build.IPreprocessBuildWithReport
+    {
+        public int callbackOrder => 0;
+        public void OnPreprocessBuild(UnityEditor.Build.Reporting.BuildReport report)
+        {
+            foreach (var row in TargetMaskMigration.Scan().Rows)
+                if (row.Status != "UNCHANGED") Debug.LogWarning($"[TargetPolicy] {row}");
+        }
+    }
+
     /// <summary>
-    /// 버전 2 Unity YAML 관리 참조의 설정 필드만 추가합니다. 객체/관리 참조 ID를 재생성하지 않습니다.
+    /// 버전 2 Unity YAML 관리 참조의 대상 정책만 정리합니다. 객체/관리 참조 ID를 재생성하지 않습니다.
     /// 예상 형식이 아니거나 의도가 모호하면 전체 적용을 중단합니다. dry-run 이후 파일 변경도 감지합니다.
     /// </summary>
     public static class TargetMaskMigration
@@ -24,7 +36,7 @@ namespace Editor
         {
             public string Path, Reference, Type, Status, Reason;
             public int Legacy, Relations;
-            public override string ToString() => $"{Status}\t{Path}\trid={Reference}\t{Type}\t{Legacy} -> {Relations}\t{Reason}";
+            public override string ToString() => $"{Status}\t{Path}\trid={Reference}\t{Type}\t{(Status == "CONVERT" ? $"mask={Legacy} -> " : "")}relations={Relations}\t{Reason}";
         }
         public sealed class FilePlan
         {
@@ -76,12 +88,33 @@ namespace Editor
                 var relations = Number(block, "targetRelations");
                 if ((block.Contains("targetMaskVersion:") && !version.HasValue) || (block.Contains("targetRelations:") && !relations.HasValue))
                 { row.Reason = "Malformed/duplicate version or relations"; return block; }
-                if (version == 1)
+                // 정확한 구형 필드 형식만 허용합니다. 중복·변형된 데이터는 수동 검토합니다.
+                var obsolete = name == "MeleeMechanism" ? new[] { "mask", "enemyMask" } : new[] { "mask" };
+                foreach (var field in obsolete)
+                {
+                    var count = Regex.Matches(block, @"(?m)^        " + field + ":").Count;
+                    if (count > 1 || (count == 1 && !Mask(block, field).Success))
+                    { row.Reason = "Ambiguous legacy field: " + field; return block; }
+                }
+                string StripMasks(string value)
+                {
+                    foreach (var field in obsolete)
+                    {
+                        var old = Mask(value, field);
+                        if (old.Success) value = value.Remove(old.Index, old.Length);
+                    }
+                    return value;
+                }
+                if (version == TargetPolicy.CurrentVersion)
                 {
                     row.Relations = relations ?? -1;
                     row.Status = relations.HasValue && TargetRelationMasks.IsValid((TargetRelationMask)relations.Value) ? "UNCHANGED" : "REVIEW";
-                    row.Reason = "Already relative; never reinterpret legacy fields";
-                    return block;
+                    if (row.Status == "REVIEW") { row.Reason = "Missing or invalid relations"; return block; }
+                    // v1의 명시적 관계가 유일한 기준입니다. 과거 비트로 덮어쓰지 않습니다.
+                    var clean = StripMasks(block);
+                    if (clean != block) row.Status = "CLEAN";
+                    row.Reason = clean == block ? "Current policy" : "Remove obsolete physical masks";
+                    return clean;
                 }
                 if (version.HasValue && version != 0) { row.Reason = "Unknown schema version"; return block; }
                 if (relations.HasValue && relations != 0) { row.Reason = "Unversioned relationship intent requires review"; return block; }
@@ -99,14 +132,14 @@ namespace Editor
                 row.Status = "CONVERT"; row.Relations = bits == 0 ? 0 : 4;
                 row.Reason = bits == 0 ? "Preserve None" : "Approved relative Enemy intent";
                 var newline = block.Contains("\r\n") ? "\r\n" : "\n";
-                // 기존 필드 순서·줄바꿈·다른 값은 유지하고 새 필드만 추가/갱신합니다.
+                // 과거 정책은 검토된 매핑만 변환하고 물리 마스크는 출력하지 않습니다.
                 var additions = "";
                 if (!version.HasValue) additions += "        targetMaskVersion: 1" + newline;
                 else block = Regex.Replace(block, @"(?m)^(        targetMaskVersion: )0(?=\r?$)", "${1}1");
                 if (!relations.HasValue) additions += $"        targetRelations: {row.Relations}" + newline;
                 else block = Regex.Replace(block, @"(?m)^(        targetRelations: )0(?=\r?$)", "${1}" + row.Relations);
                 mask = Mask(block, "mask");
-                return block.Insert(mask.Index + mask.Length, additions);
+                return StripMasks(block.Insert(mask.Index + mask.Length, additions));
             });
             if (Regex.Matches(text, @"ns: (?:Moves\.Mechanisms|NoWebGame\.Combat\.Mechanisms)[,}]").Count > recognized)
                 rows.Add(new Row { Path = path, Status = "REVIEW", Reason = "Unsupported managed-reference YAML layout" });
@@ -131,8 +164,9 @@ namespace Editor
         }
         public static void WriteReport(Plan plan, string path)
         {
-            var lines = new List<string> { $"scanned={plan.ScannedFiles} changedFiles={plan.Files.Count} converted={plan.Rows.Count(r => r.Status == "CONVERT")} review={plan.Rows.Count(r => r.Status == "REVIEW")}" };
+            var lines = new List<string> { $"scanned={plan.ScannedFiles} changedFiles={plan.Files.Count} cleaned={plan.Rows.Count(r => r.Status == "CLEAN")} converted={plan.Rows.Count(r => r.Status == "CONVERT")} review={plan.Rows.Count(r => r.Status == "REVIEW")}" };
             lines.AddRange(plan.Rows.Select(r => r.ToString()));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Absolute(path)));
             File.WriteAllLines(path, lines);
         }
         public static void Apply(Plan plan, string backupDirectory)
@@ -167,24 +201,24 @@ namespace Editor
             }
             foreach (var file in plan.Files) AssetDatabase.ImportAsset(file.Path, ImportAssetOptions.ForceUpdate);
         }
-        [MenuItem("Tools/Target Masks/Preview Migration")]
+        [MenuItem("Tools/Target Policies/Audit Saved Policies")]
         public static void Preview()
         {
             var plan = Scan();
-            var report = System.IO.Path.GetFullPath(Application.dataPath + "/../../target-stage3-dry-run.txt");
+            var report = System.IO.Path.GetFullPath("Logs/target-policy-audit.txt");
             WriteReport(plan, report);
-            Debug.Log($"Target Mask migration preview: {plan.Files.Count} files, review={plan.HasReview}. {report}");
+            Debug.Log($"Target policy audit: {plan.Files.Count} files, review={plan.HasReview}. {report}");
         }
-        [MenuItem("Tools/Target Masks/Apply Reviewed Migration")]
+        [MenuItem("Tools/Target Policies/Legacy/Apply Reviewed Migration")]
         public static void ApplyReviewed()
         {
             var plan = Scan();
-            var report = System.IO.Path.GetFullPath(Application.dataPath + "/../../target-stage3-dry-run.txt");
+            var report = System.IO.Path.GetFullPath("Logs/target-policy-audit.txt");
             WriteReport(plan, report);
             if (plan.HasReview) throw new InvalidOperationException("Review report first: " + report);
             if (plan.Files.Count == 0) { Debug.Log("No pending Target Mask migration."); return; }
-            if (!EditorUtility.DisplayDialog("Target Mask Migration", $"{plan.Files.Count} saved files will change. 128→Enemy; 0→None. Read {report} before applying.", "Apply", "Cancel")) return;
-            Apply(plan, System.IO.Path.GetFullPath(Application.dataPath + "/../../target-mask-backup-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff")));
+            if (!EditorUtility.DisplayDialog("Target Mask Migration", $"{plan.Files.Count} saved files will change. Remove old masks from v1. Legacy only: 128→Enemy, 0→None. Review {report} before applying.", "Apply", "Cancel")) return;
+            Apply(plan, System.IO.Path.GetFullPath("Logs/target-mask-backup-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff")));
         }
     }
 }

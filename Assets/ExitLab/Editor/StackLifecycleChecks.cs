@@ -160,6 +160,7 @@ namespace ExitLab
         private static int Count(object obj, string field) => (int)Get(obj, field).GetType().GetProperty("Count").GetValue(Get(obj, field));
         private sealed class Probe : DummyMechanism
         {
+            public Probe() => ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
             public Action Action;
             public int Calls;
             protected override void ExecuteCore(CastContext ctx) { Calls++; Action?.Invoke(); }

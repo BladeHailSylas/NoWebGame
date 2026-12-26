@@ -42,7 +42,8 @@ namespace NoWebGame.Combat.Mechanisms
                 r.values=new[]{TraceValue.Text("type",type.ToString()),TraceValue.Integer("attack",ctx.Damage.Attack),TraceValue.Integer("value",damageValue),
                     TraceValue.Number("ap",finalAP),TraceValue.Number("amplitude",finalDA)};
             });
-            vul.TakeDamage(new DamageData(type, ctx.Damage.Attack, damageValue, finalAP, finalDA, ctx.Caster, damageTrace, Targeting.IsRelative));
+            if (!Targeting.AcceptsVersion("Damage")) return;
+            vul.TakeDamage(new DamageData(type, ctx.Damage.Attack, damageValue, finalAP, finalDA, ctx.Caster, damageTrace));
             AttackLog.Write(damageTrace, "DamageReceiverReturned", "hpChange=SeeDamageAppliedOrReceiverImplementation");
             //Debug.Log($"I hit {ctx.Target.name} with DamageData({param.type}, {ctx.Damage.Attack}, {param.damageValue}, {ctx.Caster})");
             SkillUtils.ActivateChain(onHit, ctx, trigger: "onHit");

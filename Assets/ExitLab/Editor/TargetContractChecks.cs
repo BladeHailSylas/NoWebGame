@@ -35,10 +35,10 @@ namespace ExitLab
                 Check(target.TryGetPosition(out var p) && p == new Vector2(4, 2), "live Entity position", checks);
                 Check(point.TryGetPosition(out p) && p == Vector2.right, "fixed Position", checks);
                 Check(SkillTarget.At(Vector2.zero).IsResolved && !default(SkillTarget).IsResolved, "origin vs unresolved", checks);
-                var commandA = new SkillCommand(root.transform, TargetMode.TowardsEntity, default, null, default, target, masker: 1 << 7);
+                var commandA = new SkillCommand(root.transform, TargetMode.TowardsEntity, default, null, default, target);
                 var commandB = new SkillCommand(root.transform, TargetMode.TowardsCursor, new FixedVector2(9, 0), null, default, target);
                 Check(commandA.Equals(commandB) && commandA.GetHashCode() == commandB.GetHashCode(), "command equality/hash consistency", checks);
-                Check(commandA.Mask.value == (1 << 7), "LayerMask is preserved, not shifted twice", checks);
+                Check(!commandA.Targeting.IsValid, "missing mechanism cannot supply a target policy", checks);
                 entity.targetable = false;
                 Check(!target.TryGetPosition(out _) && target.IsResolved, "lost is not unresolved", checks);
                 entity.targetable = true;
@@ -66,6 +66,10 @@ namespace ExitLab
                         durationTicks = 120, callbackMode = ExitCallbackMode.Classified, timeoutPolicy = TimeoutPolicy.Interrupted,
                         onInterrupted = new List<MechanismData> { new() { targetSource = ChainTargetSource.ExitPosition,
                             mechanism = new ProjectileMechanism { lifeTick = 240 } } } } };
+                    // 이 검사는 종료 콜백 직렬화용입니다. 새 표본에는 현재 대상 정책을 지정합니다.
+                    var savedDash = (DashMechanism)data.mechanismData.mechanism;
+                    savedDash.ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
+                    ((ProjectileMechanism)savedDash.onInterrupted[0].mechanism).ConfigureRelativeTargets(NoWebGame.Entities.Relations.TargetRelationMask.None);
                     EditorJsonUtility.FromJsonOverwrite(EditorJsonUtility.ToJson(data), copy);
                     var dash = (DashMechanism)copy.mechanismData.mechanism;
                     Check(dash.callbackMode == ExitCallbackMode.Classified && dash.timeoutPolicy == TimeoutPolicy.Interrupted &&

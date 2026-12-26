@@ -42,15 +42,9 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 240000
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 7
         angleDeg: 360
-        enemyMask:
-          serializedVersion: 2
-          m_Bits: 0
         effectPrefab: {fileID: 0}
         onHit:
         - rid: 5885962084281483354
@@ -81,9 +75,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 2
         requiredMode: 0
@@ -115,9 +106,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 0
         lifeTick: 120
@@ -149,9 +137,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 4
         requiredMode: 0
@@ -183,9 +168,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 0
         lifeTick: 120
@@ -217,9 +199,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 1
         requiredMode: 0
@@ -251,9 +230,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 0
-        mask:
-          serializedVersion: 2
-          m_Bits: 0
         targetMaskVersion: 1
         targetRelations: 0
         lifeTick: 0

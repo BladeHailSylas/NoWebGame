@@ -119,7 +119,9 @@ namespace ExitLab
         [Serializable] internal sealed class Point
         {public int cycle,generation,hp,mana,expectedHp,expectedMana,variable,states,reservations;public long tick;public string checkpoint,owner;}
         internal sealed class ProbeMechanism:DummyMechanism
-        {public int Calls;protected override void ExecuteCore(CastContext ctx){Calls++;base.ExecuteCore(ctx);}}
+        {
+            public ProbeMechanism() => ConfigureRelativeTargets(TargetRelationMask.Self);
+            public int Calls;protected override void ExecuteCore(CastContext ctx){Calls++;base.ExecuteCore(ctx);}}
         internal sealed class SelfDamage:DamageMechanism
         {
             protected override void ExecuteCore(CastContext ctx)
@@ -168,8 +170,10 @@ namespace ExitLab
             {
                 JsonUtility.FromJsonOverwrite("{\"delayTicks\":120,\"cooldownTicks\":180}",Cancelled);
                 var inner=new SwitchMechanism{cases=new[]{new SwitchCase{variable=Charge,followUp=new MechanismData{mechanism=Probe,mode=TargetMode.TowardsSelf}}}};
+                inner.ConfigureRelativeTargets(TargetRelationMask.Self);
                 JsonUtility.FromJsonOverwrite("{\"delayTicks\":10}",inner);
                 var outer=new SwitchMechanism{cases=new[]{new SwitchCase{variable=Charge,followUp=new MechanismData{mechanism=inner,mode=TargetMode.TowardsSelf}}}};
+                outer.ConfigureRelativeTargets(TargetRelationMask.Self);
                 var bindings=(Dictionary<SkillSlot,SkillBinding>)Get(Attack(D),"_skills");
                 bindings[SkillSlot.Attack]=new SkillBinding{skillData=World.Skill(Cancelled)};
                 bindings[SkillSlot.Skill1]=new SkillBinding{skillData=World.Skill(outer)};

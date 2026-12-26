@@ -33,15 +33,9 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 2000
-        mask:
-          serializedVersion: 2
-          m_Bits: 128
         targetMaskVersion: 1
         targetRelations: 4
         angleDeg: 120
-        enemyMask:
-          serializedVersion: 2
-          m_Bits: 128
         effectPrefab: {fileID: 0}
         onHit:
         - rid: 1457004252751986761
@@ -62,9 +56,6 @@ MonoBehaviour:
         delayTicks: 0
         minRange: 0
         maxRange: 1000000
-        mask:
-          serializedVersion: 2
-          m_Bits: 128
         targetMaskVersion: 1
         targetRelations: 4
         damageValue: 100

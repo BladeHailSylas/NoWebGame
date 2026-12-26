@@ -22,7 +22,6 @@ namespace NoWebGame.Prototypes.Enemy
         private readonly Entity _caster;
         private readonly ActBridge _act;
         private readonly INewMechanism _attack;
-        private readonly TargetRelationMask _relations;
         private readonly System.Random _random;
         private readonly int _interval;
         private readonly Func<bool> _isEnabled;
@@ -34,13 +33,12 @@ namespace NoWebGame.Prototypes.Enemy
         public Vector2 Movement { get; private set; }
 
         public TemporaryEnemyBrain(Entity caster, ActBridge act, INewMechanism attack,
-            TargetRelationMask relations, int seed, int interval = 60, Func<bool> isEnabled = null, bool log = false)
+            int seed, int interval = 60, Func<bool> isEnabled = null, bool log = false)
         {
             if (interval < 1) throw new ArgumentOutOfRangeException(nameof(interval));
             _caster = caster;
             _act = act ?? throw new ArgumentNullException(nameof(act));
             _attack = attack ?? throw new ArgumentNullException(nameof(attack));
-            _relations = relations;
             _random = new System.Random(seed);
             _interval = interval;
             _isEnabled = isEnabled;
@@ -56,7 +54,7 @@ namespace NoWebGame.Prototypes.Enemy
             _elapsed = 0;
             DecisionCount++;
             var policy = TargetPolicy.From(_attack);
-            var relations = policy.IsRelative ? (policy.IsValid ? policy.Relations : TargetRelationMask.None) : _relations;
+            var relations = policy.AcceptsVersion("EnemyBrain") ? policy.Relations : TargetRelationMask.None;
             LastTarget = EntityAttackSelection.FindNearest(_caster, relations, _attack.MinRange, _attack.MaxRange);
             // 대상이 있는 판단 주기마다 추첨합니다. 기존 seed 기반 난수를 사용해 재현 가능성을 유지합니다.
             if (LastTarget && _random.Next(100) < AttackChancePercent)
@@ -91,7 +89,7 @@ namespace NoWebGame.Prototypes.Enemy
                 });
                 _act.SetMovementInput(Movement);
             }
-            if (_log) Debug.Log($"[TemporaryAI] tick={tick}, caster={_caster.name}, target={(LastTarget ? LastTarget.name : "none")}, mask={_relations}, move={Movement}");
+            if (_log) Debug.Log($"[TemporaryAI] tick={tick}, caster={_caster.name}, target={(LastTarget ? LastTarget.name : "none")}, mask={relations}, move={Movement}");
         }
 
         public void Stop()

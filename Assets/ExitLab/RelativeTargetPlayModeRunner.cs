@@ -58,7 +58,13 @@ namespace ExitLab
             try
             {
                 foreach (var relative in new[] { false, true })
-                foreach (var dash in new[] { false, true }) RunCase(relative, dash);
+                foreach (var dash in new[] { false, true })
+                {
+                    using var audit = new TargetPolicyAudit($"relative={relative}-dash={dash}");
+                    RunCase(relative, dash);
+                    if (relative) audit.RequireCurrent();
+                    else Check(audit.Legacy > 0, "legacy travel detected dash=" + dash);
+                }
                 Check(_errors.Count == 0, "no runtime errors: " + string.Join(" | ", _errors));
                 success = true;
             }
@@ -93,6 +99,8 @@ namespace ExitLab
             var attacker = new Attacker(context, caster.transform, new Dictionary<SkillSlot, SkillBinding>(), collector);
             caster.Act = new ActBridge(mover, attacker);
             var completed = new Record(); var interrupted = new Record();
+            completed.ConfigureRelativeTargets(TargetRelationMask.None);
+            interrupted.ConfigureRelativeTargets(TargetRelationMask.None);
             var damage = new DamageMechanism { damageValue = 100 }; damage.ConfigureRelativeTargets(TargetRelationMask.Enemy);
             List<MechanismData> Chain(INewMechanism m) => new() { new MechanismData { mechanism = m, mode = TargetMode.TowardsEntity } };
             NewMechanism root;
@@ -107,9 +115,10 @@ namespace ExitLab
                 root = new ProjectileMechanism { speed = 60, lifeTick = 50, projectilePrefab = template.AddComponent<ProjectileEntity>(),
                     callbackMode = ExitCallbackMode.Classified, onHit = Chain(damage), onCompleted = Chain(completed), onInterrupted = Chain(interrupted), onExpire = new() };
             }
+            // 거절 대조군의 루트만 정책을 설정하지 않습니다.
             if (relative) root.ConfigureRelativeTargets(TargetRelationMask.Enemy);
             collector.EnqueueCommand(new SkillCommand(caster.transform, TargetMode.TowardsEntity, default, root,
-                new DamageData(DamageType.Normal, 100), SkillTarget.ForEntity(target), masker: 128));
+                new DamageData(DamageType.Normal, 100), SkillTarget.ForEntity(target)));
             try
             {
                 Physics2D.SyncTransforms();
@@ -120,10 +129,17 @@ namespace ExitLab
                     foreach (var projectile in FindObjectsByType<ProjectileEntity>(FindObjectsSortMode.None)) projectile.AfterPhysics();
                 }
                 Check(target.HitCount == (relative ? 1 : 0), label + " actual onHit DamageMechanism count");
-                Check(completed.Count == (relative ? 1 : 0) && interrupted.Count == (relative ? 0 : 1), label + " classified callback exactly once");
-                var exit = relative ? completed.Last.Exit : interrupted.Last.Exit;
-                Check(exit?.Cause == (relative ? ExitCause.TargetHit : ExitCause.TargetNotHit), label + " exact exit cause");
-                if (relative) Check(target.LastDamage.Attacker == caster.transform && target.LastDamage.UseRelationPolicy, label + " original Caster and new damage policy");
+                if (!relative)
+                {
+                    Check(completed.Count == 0 && interrupted.Count == 0, label + " rejected before callbacks");
+                    Check(!mover.LastDashResult.HasValue && rb.position == Vector2.zero &&
+                        FindObjectsByType<ProjectileEntity>(FindObjectsSortMode.None).Length == (dash ? 0 : 1),
+                        label + " no travel created");
+                    return;
+                }
+                Check(completed.Count == 1 && interrupted.Count == 0, label + " classified callback exactly once");
+                Check(completed.Last.Exit?.Cause == ExitCause.TargetHit, label + " exact exit cause");
+                Check(target.LastDamage.Attacker == caster.transform, label + " original Caster");
             }
             finally
             {
