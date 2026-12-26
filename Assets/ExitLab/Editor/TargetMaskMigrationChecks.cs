@@ -34,16 +34,6 @@ namespace ExitLab
             if (!Application.isBatchMode || !File.Exists("TargetMaskMigrationTestCopy.marker"))
                 throw new InvalidOperationException("Run only in an explicitly marked batch validation copy.");
         }
-        private static List<NewMechanism> Nodes(SkillData asset)
-        {
-            var result = new List<NewMechanism>();
-            using var serialized = new SerializedObject(asset);
-            var it = serialized.GetIterator(); var seen = new HashSet<long>();
-            while (it.Next(true))
-                if (it.propertyType == SerializedPropertyType.ManagedReference && seen.Add(it.managedReferenceId) && it.managedReferenceValue is NewMechanism node)
-                    result.Add(node);
-            return result;
-        }
         private static string Ids(SkillData asset)
         {
             var values = new HashSet<string>();
@@ -54,12 +44,43 @@ namespace ExitLab
                     values.Add(it.managedReferenceId + ":" + it.managedReferenceFullTypename);
             return string.Join("|", values.OrderBy(v => v, StringComparer.Ordinal));
         }
+        // 현재 에셋의 명시 정책을 기준으로 검증합니다. 구형 Mask로 관계를 역산하지 않습니다.
         private static void Policies(SkillData asset, string label)
         {
-            foreach (var node in Nodes(asset))
-                Check(node.Targeting.Version == 1 && node.Targeting.IsValid &&
-                    node.Targeting.Relations == (node.Mask.value == 128 ? TargetRelationMask.Enemy : TargetRelationMask.None),
-                    label + " " + node.GetType().Name + " relationship persisted");
+            Check(asset != null, label + " loads as SkillData");
+            var path = AssetDatabase.GetAssetPath(asset);
+            var rows = new List<TargetMaskMigration.Row>();
+            TargetMaskMigration.AnalyzeText(path, File.ReadAllText(path), rows);
+            var expected = rows.ToDictionary(r => long.Parse(r.Reference));
+            using var serialized = new SerializedObject(asset);
+            var it = serialized.GetIterator();
+            var seen = new HashSet<long>();
+            while (it.Next(true))
+            {
+                if (it.propertyType != SerializedPropertyType.ManagedReference ||
+                    !seen.Add(it.managedReferenceId) || it.managedReferenceValue is not NewMechanism node) continue;
+                Check(expected.TryGetValue(it.managedReferenceId, out var row) && row.Status == "UNCHANGED" &&
+                    row.Type == node.GetType().Name && node.Targeting.IsValid &&
+                    (int)node.Targeting.Relations == row.Relations,
+                    $"{label} rid={it.managedReferenceId} {node.GetType().Name} {node.Targeting.Relations}");
+                expected.Remove(it.managedReferenceId);
+            }
+            Check(expected.Count == 0, label + " no missing nodes");
+        }
+
+        private static void CheckInvalidInputs()
+        {
+            foreach (var version in new[] { "", "0", "99", "1" })
+            {
+                var text = "    - rid: 7\n      type: {class: DamageMechanism, ns: NoWebGame.Combat.Mechanisms, asm: Assembly-CSharp}\n" +
+                    "      data:\n        mask:\n          serializedVersion: 2\n          m_Bits: 0\n";
+                if (version != "") text += "        targetMaskVersion: " + version + "\n";
+                if (version == "1") text += "        targetRelations: 128\n";
+                var rows = new List<TargetMaskMigration.Row>();
+                TargetMaskMigration.AnalyzeText("memory", text, rows);
+                Check(rows.Count == 1 && rows[0].Status == (version == "99" || version == "1" ? "REVIEW" : "CONVERT"),
+                    "invalid or legacy input detected: " + (version == "" ? "missing" : version));
+            }
         }
 
         /// <summary>첫 적용 전 사본에서만 실행합니다. 원본 콘텐츠에 쓸 최소 변경 결과를 검증합니다.</summary>
@@ -73,8 +94,8 @@ namespace ExitLab
                 var plan = TargetMaskMigration.Scan();
                 TargetMaskMigration.WriteReport(plan, Path.GetFullPath(Application.dataPath + "/../../target-stage3-dry-run.txt"));
                 Check(!plan.HasReview && plan.Files.Count > 0, "dry-run has only approved conversions");
-                var emptyPath = "Assets/ObjectInstances/SkillData/SkillData 3.asset";
-                var emptyBefore = File.ReadAllBytes(emptyPath);
+                var untouched = plan.Rows.Select(r => r.Path).Distinct()
+                    .Except(plan.Files.Select(f => f.Path)).ToDictionary(p => p, File.ReadAllBytes);
                 var identities = plan.Files.ToDictionary(f => f.Path, f => Ids(AssetDatabase.LoadAssetAtPath<SkillData>(f.Path)));
                 foreach (var file in plan.Files)
                 {
@@ -114,7 +135,8 @@ namespace ExitLab
                     Resources.UnloadAsset(asset);
                     Policies(AssetDatabase.LoadAssetAtPath<SkillData>(file.Path), "unload/reload " + file.Path);
                 }
-                Check(File.ReadAllBytes(emptyPath).SequenceEqual(emptyBefore), "empty SkillData unchanged");
+                foreach (var pair in untouched)
+                    Check(File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value), "untouched asset " + pair.Key);
                 var migrated = TargetMaskMigration.Scan();
                 Check(!migrated.HasReview && migrated.Files.Count == 0, "second full scan produces zero changes");
                 TargetMaskMigration.Apply(migrated, backup); // 빈 재실행에서는 백업을 덮어쓰지 않습니다.
@@ -170,7 +192,23 @@ namespace ExitLab
             var plan = TargetMaskMigration.Scan();
             Check(!plan.HasReview && plan.Files.Count == 0, "all saved Mechanisms migrated / idempotent");
             foreach (var path in plan.Rows.Select(r => r.Path).Distinct()) Policies(AssetDatabase.LoadAssetAtPath<SkillData>(path), path);
-            Check(AssetDatabase.LoadAssetAtPath<SkillData>("Assets/ObjectInstances/SkillData/SkillData 3.asset").mechanismData == null, "null managed reference remains null");
+            CheckInvalidInputs();
+            // 생성자는 구형 역직렬화와 공유하므로 새 객체에만 명시적으로 정책을 지정합니다.
+            var types = TypeCache.GetTypesDerivedFrom<INewMechanism>()
+                .Where(t => !t.IsAbstract && t.Namespace == typeof(DamageMechanism).Namespace).ToArray();
+            Check(types.Length > 0, "runtime mechanism types discovered");
+            foreach (var type in types.OrderBy(t => t.Name))
+            {
+                var node = TargetMaskEditorDefaults.Create(type) as NewMechanism;
+                Check(node != null && node.Targeting.IsValid && node.Targeting.Relations == TargetRelationMask.None,
+                    type.Name + " editor default v1 None");
+            }
+            var sample = new DamageMechanism();
+            Check(sample.Targeting.Version == 0, "unconfigured compatibility sample stays v0");
+            sample.ConfigureRelativeTargets(TargetRelationMask.Self);
+            Check(sample.Targeting.IsValid && sample.Targeting.Relations == TargetRelationMask.Self, "explicit runtime Self");
+            Check(TargetMaskDrawersCheck(), "Inspector defaults");
+            Debug.Log($"Target policy scan: {plan.ScannedFiles} files, {plan.Rows.Count} nodes");
             File.WriteAllLines(Path.GetFullPath(Application.dataPath + "/../../target-stage3-reload-tests.txt"), Results);
             Debug.Log($"TargetMaskMigrationReload PASS {Results.Count}");
         }

@@ -51,7 +51,7 @@ namespace NoWebGame.Combat.Targeting
                 : EntityAttackSelection.ValidateIdentity(Caster, Target, Relations);
             if (reason != "Allowed") return reason;
             var policy = TargetPolicy.From(mechanism);
-            return !policy.IsRelative || policy.Allows(caster, Target) ? "Allowed" : "MechanismRelationMaskMismatch";
+            return !policy.UsesRelative("ExplicitAttack") || policy.Allows(caster, Target) ? "Allowed" : "MechanismRelationMaskMismatch";
         }
         public string Describe(INewMechanism mechanism) => $"target={AttackLog.Identity(Target)} selectionRelations={Relations} selectionRelation={EntityRelationResolver.Resolve(Caster, Target)} casterPosition={(Caster ? Caster.transform.position.ToString() : "missing")} targetPosition={(Target ? Target.transform.position.ToString() : "missing")} distance={(Caster && Target ? Vector2.Distance(Caster.transform.position, Target.transform.position) : -1)} min={mechanism?.MinRange} max={mechanism?.MaxRange}";
     }

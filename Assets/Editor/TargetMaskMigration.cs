@@ -14,6 +14,17 @@ using UnityEngine;
 
 namespace Editor
 {
+    // 빌드 전에는 진단만 합니다. 변환 및 파일 쓰기는 별도 승인된 작업입니다.
+    public sealed class TargetPolicyBuildAudit : UnityEditor.Build.IPreprocessBuildWithReport
+    {
+        public int callbackOrder => 0;
+        public void OnPreprocessBuild(UnityEditor.Build.Reporting.BuildReport report)
+        {
+            foreach (var row in TargetMaskMigration.Scan().Rows)
+                if (row.Status != "UNCHANGED") Debug.LogWarning($"[TargetPolicy] {row}");
+        }
+    }
+
     /// <summary>
     /// 버전 2 Unity YAML 관리 참조의 설정 필드만 추가합니다. 객체/관리 참조 ID를 재생성하지 않습니다.
     /// 예상 형식이 아니거나 의도가 모호하면 전체 적용을 중단합니다. dry-run 이후 파일 변경도 감지합니다.

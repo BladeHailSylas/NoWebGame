@@ -88,7 +88,7 @@ namespace NoWebGame.Combat.Casting
             // Detect는 무효 Entity와 미발견도 실패 분기로 처리하는 제어 노드입니다.
             if (cmd.Mech is DetectMechanism) return "Allowed";
             if (!cmd.Target.IsValid) return "PreparedTargetLost";
-            if (cmd.Target.Kind == TargetKind.Entity && cmd.Targeting.IsRelative &&
+            if (cmd.Target.Kind == TargetKind.Entity && cmd.Targeting.UsesRelative("Prepared") &&
                 !cmd.Targeting.Allows(cmd.Caster, cmd.Target.Entity)) return "PreparedTargetRelationMismatch";
             // 선택 사거리는 다시 검사하지 않습니다. 실제 공격/이동 제한은 Mechanism이 유지합니다.
             return "Allowed";

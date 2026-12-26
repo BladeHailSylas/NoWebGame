@@ -29,7 +29,7 @@ namespace NoWebGame.Combat.Mechanisms
             if (ctx.Mech is not MeleeMechanism mech)
                 return;
 
-            if (mech.Targeting.IsRelative) { RelativeHitQueries.Melee(ctx, mech); return; }
+            if (mech.Targeting.UsesRelative("Melee")) { RelativeHitQueries.Melee(ctx, mech); return; }
             var caster = ctx.Caster;
             if (!ctx.TryGetSpatialPosition(out var target)) return;
 

@@ -33,7 +33,7 @@ namespace NoWebGame.Combat.Mechanisms
                 return;
             }
 
-            if (mech.Targeting.IsRelative)
+            if (mech.Targeting.UsesRelative("Hitscan"))
             {
                 RelativeHitQueries.Ray(ctx, mech.MaxRange, true, mech.onHit);
                 SkillUtils.ActivateChain(mech.onExpire, ctx, trigger: "onExpire");

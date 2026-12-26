@@ -5,6 +5,7 @@ using NoWebGame.Moves;
 using NoWebGame.Moves.ObjectEntity;
 using NoWebGame.Combat.Casting;
 using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
 using NoWebGame.Systems.Time;
 using System;
 using System.Collections;
@@ -76,14 +77,14 @@ namespace ExitLab
 
             var service = new GameObject("lifecycle collector"); service.AddComponent<TargetResolver>();
             var collector = service.AddComponent<CommandCollector>();
-            var probe = new Probe(); JsonUtility.FromJsonOverwrite("{\"delayTicks\":3}", probe);
+            var probe = new Probe(); probe.ConfigureRelativeTargets(TargetRelationMask.None); JsonUtility.FromJsonOverwrite("{\"delayTicks\":3}", probe);
             collector.EnqueueCommand(new SkillCommand(service.transform, TargetMode.TowardsCoordinate, default, probe, default, SkillTarget.At(Vector2.right)));
             ticker.Step();
             collector.enabled = false; collector.enabled = true;
             Check(Subscribers(ticker) == subscriptions + 1, "collector re-enable has one subscription");
             // Phase 4: 서비스 자체를 끄면 기존 명령은 폐기합니다. 시간 소유자의 일시 정지와 구분합니다.
             var cancelledProbe = probe;
-            probe = new Probe(); JsonUtility.FromJsonOverwrite("{\"delayTicks\":3}", probe);
+            probe = new Probe(); probe.ConfigureRelativeTargets(TargetRelationMask.None); JsonUtility.FromJsonOverwrite("{\"delayTicks\":3}", probe);
             collector.EnqueueCommand(new SkillCommand(service.transform, TargetMode.TowardsCoordinate, default, probe, default, SkillTarget.At(Vector2.right)));
             clockGo.SetActive(false);
             var paused = ticker.TickCount;
@@ -110,6 +111,7 @@ namespace ExitLab
             var areaGo = new GameObject("area subscription"); var area = areaGo.AddComponent<AreaEntity>();
             area.areaShape = new CircleArea { Radius = 0 };
             var settings = new AreaMechanism { lifeTick = 30, onEnter = new(), onExpire = new() };
+            settings.ConfigureRelativeTargets(TargetRelationMask.None);
             area.Init(new CastContext(settings, service.transform, SkillTarget.At(Vector2.zero), default));
             Check(Subscribers(ticker) == subscriptions + 2, "Area subscribes to the same session ticker");
             area.enabled = false;

@@ -91,7 +91,7 @@ namespace NoWebGame.Combat.Targeting
                 AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} point={request.WorldPoint}");
                 return ResolvePoint(request, request.WorldPoint);
             }
-            if (request.Targeting.IsRelative) return ResolveRelative(request);
+            if (request.Targeting.UsesRelative("TargetResolver.ResolveTarget")) return ResolveRelative(request);
             AttackLog.Write(request.Trace, "TargetQuery", $"mode={request.Mode} queryLayers={request.TargetMask.value} min={request.MinRange} max={request.MaxRange}");
             switch (request.Mode)
             {
@@ -291,7 +291,7 @@ namespace NoWebGame.Combat.Targeting
             if (UsesEntitySelection(request.Mode) || request.Mode is TargetMode.TowardsCoordinate or TargetMode.TowardsMovement)
                 return ResolveTarget(request);
             GameplayTraceHooks.TargetQuery(request,"query");
-            if (request.Targeting.IsRelative) return ResolveRelative(request);
+            if (request.Targeting.UsesRelative("TargetResolver.Detect")) return ResolveRelative(request);
             TargetResolveResult result;
             switch (request.Mode)
             {

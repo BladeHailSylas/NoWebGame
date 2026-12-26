@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using NoWebGame.Characters;
+using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using NoWebGame.Combat.Definitions;
 using NoWebGame.Combat.Effects.Runtime;
 using NoWebGame.Combat.Mechanisms;
@@ -51,8 +52,29 @@ namespace ExitLab
             var success = false;
             try
             {
-                foreach (var skill in new[] { "SkillData", "SkillData 1", "SkillData 2" })
-                foreach (var source in new[] { "You", "Foe" }) RunCase(skill, source);
+                if (TraceRecorder.Current != null) throw new InvalidOperationException("Trace session already active");
+                foreach (var mode in new[] { "off", "on" })
+                {
+                    if (mode == "on")
+                        TraceRecorder.Start(new TraceOptions { DirectoryPath = Path.GetFullPath("Logs/TargetAudit"),
+                            SourceLabel = "L3", QueueRecords = 32768, QueueBytes = 64 * 1024 * 1024, CloseMilliseconds = 1000 });
+                    var session = TraceRecorder.Current;
+                    try
+                    {
+                        foreach (var skill in new[] { "SkillData", "SkillData 1", "SkillData 2", "SkillData 3", "SkillData 4", "SkillData 5" })
+                        foreach (var source in new[] { "You", "Foe" })
+                        {
+                            using var audit = new TargetPolicyAudit($"saved-{mode}-{skill}-{source}");
+                            RunCase(skill, source);
+                            audit.RequireCurrent();
+                        }
+                    }
+                    finally { if (mode == "on") TraceRecorder.Stop(); }
+                    if (mode == "on")
+                        Check(session != null && System.Threading.SpinWait.SpinUntil(() => session.WorkerFinished, 5000) &&
+                            !session.Health().incomplete && File.ReadLines(session.FilePath).Any(line => line.Contains("EffectHit")),
+                            "saved skills trace complete with effect records");
+                }
                 Check(_errors.Count == 0, "no runtime errors: " + string.Join(" | ", _errors));
                 success = true;
             }
@@ -93,7 +115,18 @@ namespace ExitLab
             var root = (NewMechanism)data.mechanismData.mechanism;
             try
             {
-                Check(root.Targeting.Version == 1 && root.Targeting.Relations == TargetRelationMask.Enemy, label + " saved root is relative Enemy");
+                // SkillData 3은 세 관계를 모두 수집한 뒤 Detect에서 수신자별로 분기합니다.
+                RelativeTargetTestEntity ally = null;
+                var expected = TargetRelationMask.Enemy;
+                if (skill == "SkillData 3")
+                {
+                    expected |= TargetRelationMask.Self | TargetRelationMask.Ally;
+                    var allyObject = Go("ally", Vector2.up);
+                    allyObject.layer = casterObject.layer;
+                    ally = allyObject.AddComponent<RelativeTargetTestEntity>();
+                    allyObject.AddComponent<CircleCollider2D>().radius = .1f;
+                }
+                Check(root.Targeting.IsValid && root.Targeting.Relations == expected, label + " saved root " + expected);
                 collector.EnqueueCommand(new SkillCommand(caster.transform, data.mechanismData.mode, default, root,
                     new DamageData(DamageType.Normal, 100), SkillTarget.ForEntity(target)));
                 Physics2D.SyncTransforms();
@@ -105,10 +138,27 @@ namespace ExitLab
                     Physics2D.Simulate(.02f); mover.AfterDashPhysics();
                     foreach (var projectile in FindObjectsByType<ProjectileEntity>(FindObjectsSortMode.None)) projectile.AfterPhysics();
                 }
+                if (ally)
+                {
+                    var areas = commands.Where(c => c.Mech is AreaMechanism).ToArray();
+                    Check(areas.Length == 3 && areas.Count(c => c.Target.Matches(caster)) == 1 &&
+                        areas.Count(c => c.Target.Matches(ally)) == 1 && areas.Count(c => c.Target.Matches(target)) == 1,
+                        label + " Detect routes one Area per relation");
+                    return;
+                }
+                if (root is SwitchMechanism choice)
+                {
+                    Check(commands.Count(c => ReferenceEquals(c.Mech, choice.defaultFollowUp.mechanism) &&
+                        c.Target.Matches(target)) == 1, label + " default Switch projectile retains opponent");
+                    return;
+                }
+                if (skill == "SkillData 5")
+                    Check(target.StackCount == 1 && target.LastApplier == caster.transform && caster.StackCount == 0,
+                        label + " one opponent stack from caster");
                 Check(target.HitCount > 0 && target.LastDamage.Attacker == caster.transform && target.LastDamage.UseRelationPolicy,
                     label + " actual asset reaches opponent damage with original Caster");
                 Check(caster.HitCount == 0, label + " excludes Self");
-                if (root is ProjectileMechanism projectileRoot)
+                if (skill == "SkillData 2" && root is ProjectileMechanism projectileRoot)
                 {
                     var completed = projectileRoot.onCompleted[0].mechanism;
                     var interrupted = projectileRoot.onInterrupted[0].mechanism;

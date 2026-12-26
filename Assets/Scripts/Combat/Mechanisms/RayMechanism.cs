@@ -27,7 +27,7 @@ namespace NoWebGame.Combat.Mechanisms
             var direction = dist.normalized;
             var distance = dist.magnitude * mech.rangeMultiplier;
 
-            if (mech.Targeting.IsRelative) { RelativeHitQueries.Ray(ctx, distance, false, mech.onHit); return; }
+            if (mech.Targeting.UsesRelative("Ray")) { RelativeHitQueries.Ray(ctx, distance, false, mech.onHit); return; }
             // Detect both hostile targets and blockers in distance order.
             var hits = Physics2D.RaycastAll(origin, direction, distance, LayerMask.GetMask("Foe", "Walls&Obstacles"));
             AttackLog.Write(ctx.Trace, "RayQuery", $"origin={origin} direction={direction} distance={distance} queryLayers={LayerMask.GetMask("Foe", "Walls&Obstacles")} blockerLayers={LayerMask.GetMask("Walls&Obstacles")} colliders={hits.Length}");

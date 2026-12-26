@@ -30,7 +30,7 @@ namespace NoWebGame.Combat.Casting
                 }
                 AttackLog.Write(ctx.Trace, "Chain", $"trigger={trigger} child={mech.GetType().Name} retarget={chain.requireRetarget} source={chain.targetSource} target={next}");
                 var child = new SkillCommand(ctx.Caster, chain.mode,
-                    new FixedVector2(ctx.Caster.position), mech, ctx.Damage, next, ctx.Var, TargetPolicy.From(mech).IsRelative ? mech.Mask : ctx.Mech.Mask, ctx.Exit,
+                    new FixedVector2(ctx.Caster.position), mech, ctx.Damage, next, ctx.Var, TargetPolicy.From(mech).UsesRelative("Chain") ? mech.Mask : ctx.Mech.Mask, ctx.Exit,
                     ctx.OriginCastPosition, trace: ctx.Trace.Command(), source: $"{ctx.Source}/{trigger}[{childIndex}]");
                 GameplayTraceHooks.Observe(TraceCategory.Mechanism,child.Trace,"ChainRequested",r=> {
                     r.values=new[]{TraceValue.Integer("childIndex",childIndex),TraceValue.Text("source",trigger),TraceValue.Boolean("retarget",chain.requireRetarget),

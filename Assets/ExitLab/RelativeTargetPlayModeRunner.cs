@@ -58,7 +58,13 @@ namespace ExitLab
             try
             {
                 foreach (var relative in new[] { false, true })
-                foreach (var dash in new[] { false, true }) RunCase(relative, dash);
+                foreach (var dash in new[] { false, true })
+                {
+                    using var audit = new TargetPolicyAudit($"relative={relative}-dash={dash}");
+                    RunCase(relative, dash);
+                    if (relative) audit.RequireCurrent();
+                    else Check(audit.Legacy > 0, "legacy travel detected dash=" + dash);
+                }
                 Check(_errors.Count == 0, "no runtime errors: " + string.Join(" | ", _errors));
                 success = true;
             }
@@ -93,6 +99,8 @@ namespace ExitLab
             var attacker = new Attacker(context, caster.transform, new Dictionary<SkillSlot, SkillBinding>(), collector);
             caster.Act = new ActBridge(mover, attacker);
             var completed = new Record(); var interrupted = new Record();
+            completed.ConfigureRelativeTargets(TargetRelationMask.None);
+            interrupted.ConfigureRelativeTargets(TargetRelationMask.None);
             var damage = new DamageMechanism { damageValue = 100 }; damage.ConfigureRelativeTargets(TargetRelationMask.Enemy);
             List<MechanismData> Chain(INewMechanism m) => new() { new MechanismData { mechanism = m, mode = TargetMode.TowardsEntity } };
             NewMechanism root;
@@ -107,6 +115,7 @@ namespace ExitLab
                 root = new ProjectileMechanism { speed = 60, lifeTick = 50, projectilePrefab = template.AddComponent<ProjectileEntity>(),
                     callbackMode = ExitCallbackMode.Classified, onHit = Chain(damage), onCompleted = Chain(completed), onInterrupted = Chain(interrupted), onExpire = new() };
             }
+            // 비교군에서만 루트의 구형 물리 마스크를 유지합니다.
             if (relative) root.ConfigureRelativeTargets(TargetRelationMask.Enemy);
             collector.EnqueueCommand(new SkillCommand(caster.transform, TargetMode.TowardsEntity, default, root,
                 new DamageData(DamageType.Normal, 100), SkillTarget.ForEntity(target), masker: 128));

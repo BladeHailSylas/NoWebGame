@@ -56,7 +56,7 @@ namespace NoWebGame.Prototypes.Enemy
             _elapsed = 0;
             DecisionCount++;
             var policy = TargetPolicy.From(_attack);
-            var relations = policy.IsRelative ? (policy.IsValid ? policy.Relations : TargetRelationMask.None) : _relations;
+            var relations = policy.UsesRelative("EnemyBrain") ? (policy.IsValid ? policy.Relations : TargetRelationMask.None) : _relations;
             LastTarget = EntityAttackSelection.FindNearest(_caster, relations, _attack.MinRange, _attack.MaxRange);
             // 대상이 있는 판단 주기마다 추첨합니다. 기존 seed 기반 난수를 사용해 재현 가능성을 유지합니다.
             if (LastTarget && _random.Next(100) < AttackChancePercent)

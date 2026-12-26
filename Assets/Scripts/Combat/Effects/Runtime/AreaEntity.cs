@@ -121,7 +121,7 @@ namespace NoWebGame.Combat.Effects.Runtime
         {
             Effect();
             var policy = TargetPolicy.From(_ctx.Mech);
-            var layers = policy.IsRelative ? TargetPolicy.CandidateLayers : _ctx.Mech.Mask.value;
+            var layers = policy.UsesRelative("Area") ? TargetPolicy.CandidateLayers : _ctx.Mech.Mask.value;
             var seen = policy.IsRelative ? new HashSet<Entity>() : null;
             switch (areaShape)
             {

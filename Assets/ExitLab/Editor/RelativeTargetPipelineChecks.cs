@@ -63,7 +63,7 @@ namespace ExitLab
             mech.ConfigureRelativeTargets(mask);
             return mech;
         }
-        private static List<MechanismData> Follow() => new() { new MechanismData { mechanism = new DummyMechanism(), mode = TargetMode.TowardsEntity } };
+        private static List<MechanismData> Follow() => new() { new MechanismData { mechanism = Relative<DummyMechanism>(TargetRelationMask.None), mode = TargetMode.TowardsEntity } };
 
         [MenuItem("Tools/ExitLab/Check Relative Target Pipeline")]
         public static void Run()
@@ -84,11 +84,13 @@ namespace ExitLab
                 Physics2D.simulationMode = SimulationMode2D.Script;
                 Physics2D.queriesHitTriggers = true;
                 Physics2D.queriesStartInColliders = true;
+                using var audit = new TargetPolicyAudit(TraceRecorder.IsEnabled(TraceCategory.Mechanism) ? "pipeline-on" : "pipeline-off");
                 SelectionAndEffects();
                 SummonChainChecks();
                 QueryChecks();
                 TravelChecks();
                 PolicyChecks();
+                audit.RequireCurrent();
                 SerializationChecks();
                 Debug.Log($"RelativeTargetPipelineChecks PASS {Results.Count}");
             }
@@ -229,10 +231,14 @@ namespace ExitLab
             attack.ConfigureRelativeTargets(TargetRelationMask.Self);
             selfReq = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0, targeting: attack.Targeting);
             Check(resolver.ResolveTarget(selfReq).Target.Matches(caster), "TowardsSelf selects exact Entity");
-            var legacy = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0);
-            Check(resolver.ResolveTarget(legacy).Target.Matches(caster), "legacy Self still returns caster");
             var gate = new DetectMechanism { requiredMode = TargetMode.TowardsSelf };
-            Check(!resolver.Detect(caster.transform, gate).Found, "legacy Self Detect remains unsupported");
+            using (var selfAudit = new TargetPolicyAudit("legacy-self"))
+            {
+                var legacy = new TargetRequest(caster.transform, 0, 10, TargetMode.TowardsSelf, 0);
+                Check(resolver.ResolveTarget(legacy).Target.Matches(caster), "legacy Self still returns caster");
+                Check(!resolver.Detect(caster.transform, gate).Found, "legacy Self Detect remains unsupported");
+                Check(selfAudit.Legacy == 2, "audit detects both legacy selections");
+            }
             gate.ConfigureRelativeTargets(TargetRelationMask.Self);
             Check(resolver.Detect(caster.transform, gate).Target.Matches(caster), "relative Self Detect selects caster");
             caster.targetable = false;
@@ -477,7 +483,9 @@ namespace ExitLab
                 var actual = go.AddComponent<SummonEntity>();
                 var mechanism = new SummonMechanism();
                 if (relative) mechanism.ConfigureRelativeTargets(TargetRelationMask.None);
+                using var control = relative ? null : new TargetPolicyAudit("legacy-summon");
                 actual.Init(new CastContext(mechanism, caster.transform, SkillTarget.At(f.At(6)), default));
+                if (!relative) Check(control.Legacy == 1, "audit detects legacy summon");
                 Check(actual.Owner == caster.transform && actual.RelationProfile == (relative ? EntityRelationProfile.ExplicitNeutral : EntityRelationProfile.LegacyLayer),
                     "real Summon.Init respects transition mode " + relative);
             }

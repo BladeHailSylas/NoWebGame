@@ -4,6 +4,7 @@ using NoWebGame.Moves;
 using NoWebGame.Moves.ObjectEntity;
 using NoWebGame.Combat.Casting;
 using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
 using NoWebGame.Movement.Travel;
 using NoWebGame.Systems.Data;
 using NoWebGame.Systems.Time;
@@ -27,8 +28,9 @@ namespace ExitLab
     /// <summary>시전 원점 계약을 실제 Unity 객체와 CommandCollector로 검사합니다.</summary>
     public static class OriginCastPositionChecks
     {
-        private sealed class Capture : INewMechanism
+        private sealed class Capture : INewMechanism, IRelativeTargeting
         {
+            public TargetPolicy Targeting => new(TargetPolicy.CurrentVersion, TargetRelationMask.Self);
             public short CooldownTicks => 0;
             public byte DelayTicks => 2;
             public float MinRange => 0;
@@ -44,6 +46,7 @@ namespace ExitLab
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var checks = new List<string>();
             var caster = new GameObject("origin caster");
+            caster.AddComponent<ExitLabEntity>();
             var services = new GameObject("origin services");
             services.SetActive(false);
             // 런타임 어셈블리의 internal setter는 검증에서만 reflection으로 접근합니다.
@@ -111,6 +114,7 @@ namespace ExitLab
                 var detect = new DetectMechanism { requiredMode = TargetMode.TowardsCoordinate,
                     onNotFound = new[] { new MechanismData { mechanism = capture } } };
                 queued.Clear();
+                detect.ConfigureRelativeTargets(TargetRelationMask.None);
                 runner.Activate(new SkillCommand(caster.transform, TargetMode.TowardsCoordinate, default, detect, default));
                 Check(queued.Count == 0, "missing coordinate rejects Detect before failure branch", checks);
                 // 입력 오류와 별개로 커서 공급자가 없는 정상 미발견은 자식 원점을 보존합니다.
@@ -147,6 +151,7 @@ namespace ExitLab
             prefab.areaShape = shape;
             var mech = new AreaMechanism { areaPrefab = prefab, lifeTick = 120,
                 onEnter = new List<MechanismData>(), onExpire = new List<MechanismData>() };
+            mech.ConfigureRelativeTargets(TargetRelationMask.None);
             typeof(NewMechanism).GetField("maxRange", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(mech, 100000);
             try
             {

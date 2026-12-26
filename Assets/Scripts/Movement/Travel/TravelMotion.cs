@@ -59,7 +59,7 @@ namespace NoWebGame.Movement.Travel
             _penetrative = penetrative; _walls = walls; _onHit = onHit;
             _allowInitialWallSeparation = allowInitialWallSeparation;
             _targeting = TargetPolicy.From(context.Mech);
-            var queryLayers = _targeting.IsRelative ? TargetPolicy.CandidateLayers : walls | enemies;
+            var queryLayers = _targeting.UsesRelative("Travel") ? TargetPolicy.CandidateLayers : walls | enemies;
             _filter = new ContactFilter2D { useLayerMask = true, layerMask = queryLayers,
                 useTriggers = Physics2D.queriesHitTriggers };
             RequestedPosition = body.position;

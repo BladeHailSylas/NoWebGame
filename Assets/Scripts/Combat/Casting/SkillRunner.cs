@@ -46,6 +46,9 @@ namespace NoWebGame.Combat.Casting
         {
             if (cmd.Commit != null && cmd.Commit.State != CastCommitState.Executing)
             { ObserveRejected(cmd,"RootNotDispatched"); AttackLog.Write(cmd.Trace, "ExecutionRejected", "reason=RootNotDispatched"); return false; }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            TargetPolicyAudit.Record("SkillRunner", cmd.Targeting);
+#endif
             SkillTarget target;
             TargetMode mode;
             var offset = cmd.MovementOffset;
