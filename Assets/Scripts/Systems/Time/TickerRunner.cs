@@ -1,4 +1,5 @@
 using GameTime = NoWebGame.Systems.Time.Time;
+using NoWebGame.Combat.Stats;
 using NoWebGame.Systems.Time;
 using System.Collections;
 using UnityEngine;
@@ -24,7 +25,7 @@ namespace NoWebGame.Systems.Time
                 return;
             }
             _owner = this;
-            _ticker = new Ticker();
+            _ticker = new Ticker(new DamageBatchProcessor());
             _scheduler = new DelayScheduler();
             GameTime.Ticker = _ticker;
             GameTime.DelayScheduler = _scheduler;

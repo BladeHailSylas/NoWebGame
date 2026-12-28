@@ -110,96 +110,68 @@ namespace NoWebGame.Combat.Stats
             }
         }
 
+        private void ObserveSkippedDamage(DamageData data, string reason)
+        {
+            GameplayTraceHooks.Observe(TraceCategory.Stats, data.Trace, "DamageApplied", r => {
+                r.phase = "skipped";
+                r.reason = reason;
+                r.links.targetId = GameplayTraceHooks.Identity(TraceOwner);
+                r.values = new[] { TraceValue.Integer("hpBefore", Health), TraceValue.Integer("hpAfter", Health),
+                    TraceValue.Boolean("deadAfter", IsDead) };
+            });
+            AttackLog.Write(data.Trace, "DamageSkipped", $"reason={reason}");
+        }
+
         private void ApplyDamage(DamageData data)
         {
-            if (IsDead || data.Value <= 0) { GameplayTraceHooks.Observe(TraceCategory.Stats,data.Trace,"DamageApplied",r=> {
-                r.phase="skipped";r.reason=IsDead?"AlreadyDead":"NonPositiveValue";
-                r.links.targetId=GameplayTraceHooks.Identity(TraceOwner);
-                r.values=new[]{TraceValue.Integer("hpBefore",Health),TraceValue.Integer("hpAfter",Health),TraceValue.Boolean("deadAfter",IsDead)};
-            }); AttackLog.Write(data.Trace, "DamageSkipped", $"reason={(IsDead ? "AlreadyDead" : "NonPositiveValue")}"); return; }
-            var hpBefore = Health; var shieldBefore = Shield; var specialBefore = SpecialShield; var deadBefore=IsDead;
-
-            // -- Percent damage types --
-            var damage = data.Type switch
+            if (IsDead || data.Value <= 0)
             {
-                DamageType.MaxPercent => Math.Round((double)MaxHealth * data.Value / 100),
-                DamageType.CurrentPercent => Math.Round((double)Health * data.Value / 100),
-                DamageType.LostPercent => Math.Round(((double)MaxHealth - Health) * data.Value / 100),
-                _ => data.Attack * data.Value / 100.0
-            };
-
-            var rawDamage = damage;
-            // -- Armor & reduction --
-            var armorAtCalculation=Armor;
-            double drProduct=0, drClamped=0, beforeInteger=damage, armorFactor=0;
-            if (data.Type != DamageType.Fixed)
-            {
-                drClamped=CalculateDamageReduction(out drProduct);
-                // 기존 연산 순서와 마지막 int 변환 위치를 유지합니다. 기록을 위해 재계산하지 않습니다.
-                beforeInteger=damage * DamageReductionCalc(out armorFactor, armorAtCalculation, data.APRatio, drClamped * data.Amplitude);
-                damage=(int)beforeInteger;
-            }
-            GameplayTraceHooks.Observe(TraceCategory.Stats,data.Trace,"DamageCalculated",r=> {
-                r.values=new[]{TraceValue.Number("raw",rawDamage),TraceValue.Integer("armor",armorAtCalculation),TraceValue.Number("ap",data.APRatio),
-                    new TraceValue{name="drProduct",kind="number",number=drProduct,known=data.Type!=DamageType.Fixed},
-                    new TraceValue{name="drClamped",kind="number",number=drClamped,known=data.Type!=DamageType.Fixed},
-                    TraceValue.Number("floor",0.15),TraceValue.Number("amplitude",data.Amplitude),TraceValue.Number("beforeInteger",beforeInteger),
-                    new TraceValue{name="afterInteger",kind="number",number=damage,known=data.Type!=DamageType.Fixed},TraceValue.Number("damageAfterMitigation",damage),
-                    new TraceValue{name="armorFactor",kind="number",number=armorFactor,known=data.Type!=DamageType.Fixed},TraceValue.Boolean("fixedBypass",data.Type==DamageType.Fixed)};
-            });
-            var appliedObserved=false;
-            void ObserveApplied()
-            {
-                appliedObserved=true;
-                GameplayTraceHooks.Observe(TraceCategory.Stats,data.Trace,"DamageApplied",r=> {
-                    r.phase="beforeDeathCallback";r.links.targetId=GameplayTraceHooks.Identity(TraceOwner);
-                    r.values=new[]{TraceValue.Text("statsId",GameplayTraceHooks.Identity(this)),TraceValue.Integer("hpBefore",hpBefore),TraceValue.Integer("hpAfter",Health),
-                        TraceValue.Integer("shieldBefore",shieldBefore),TraceValue.Integer("shieldAfter",Shield),
-                        TraceValue.Integer("specialBefore",specialBefore),TraceValue.Integer("specialAfter",SpecialShield),
-                        TraceValue.Boolean("deadBefore",deadBefore),TraceValue.Boolean("deadAfter",IsDead)};
-                });
+                ObserveSkippedDamage(data, IsDead ? "AlreadyDead" : "NonPositiveValue");
+                return;
             }
 
-            // -- Apply shield layers --
-            var remaining = damage;
-
-            if (SpecialShield > 0)
+            // 현재는 한 타격마다 계산 직후 반영합니다. 계산 자체는 실제 자원과 사망 상태를 바꾸지 않습니다.
+            var before = new DamageState(Health, Shield, SpecialShield);
+            var defense = CaptureDefense(data.Type);
+            if (!TryCalculateHit(data, before.Health, MaxHealth, defense, out var hit))
             {
-                var used = (int)Math.Min(SpecialShield, remaining);
-                SpecialShield -= used;
-                remaining -= used;
+                ObserveSkippedDamage(data, "InvalidDamage");
+                return;
             }
+            var after = before.Absorb(hit.Amount, out int remaining);
+            ObserveCalculation(data, defense, hit);
+            CommitDamage(data, before, after, remaining);
 
-            if (remaining > 0 && Shield > 0)
-            {
-                var used = (int)Math.Min(Shield, remaining);
-                Shield -= used;
-                remaining -= used;
-            }
-
-            if (remaining > 0)
-            {
-                Health = (int)Math.Max(0, Health - remaining);
-                if (Health <= 0)
-                {
-                    string name = TraceOwner ? TraceOwner.name : "Unknown";
-                    IsDead = true;
-                    ObserveApplied();
-                    Debug.Log($"{name}: I died");
-                    // 비활성화나 다음 Tick을 기다리지 않고 대기 Cast를 무효화합니다.
-                    Died?.Invoke();
-                }
-            }
-            if (!appliedObserved) ObserveApplied();
-            AttackLog.Write(data.Trace, "DamageApplied", $"raw={rawDamage} calculated={damage} health={hpBefore}->{Health} healthDelta={Health - hpBefore} shield={shieldBefore}->{Shield} specialShield={specialBefore}->{SpecialShield} dead={IsDead}");
+            AttackLog.Write(data.Trace, "DamageApplied", $"raw={hit.Raw} calculated={hit.Amount} health={before.Health}->{Health} healthDelta={Health - before.Health} shield={before.Shield}->{Shield} specialShield={before.SpecialShield}->{SpecialShield} dead={IsDead}");
             AttackLog.Write(data.Trace, "DamageMath", $"armor={Armor} ap={data.APRatio} amplitude={data.Amplitude} reduction={TotalDamageReduction()} remaining={remaining}", true);
         }
 
-        // ===== Math Helpers =====
-        private double DamageReductionCalc(out double factor, int armor, double apRatio = 0, double damageRatio = 1)
+        private void CommitDamage(DamageData data, DamageState before, DamageState after, int remaining)
         {
-            factor=8000 / (8000 + armor * (1 - apRatio));
-            return factor * damageRatio;
+            var deadBefore = IsDead;
+            Health = after.Health;
+            Shield = after.Shield;
+            SpecialShield = after.SpecialShield;
+            bool died = !deadBefore && remaining > 0 && Health == 0;
+            if (died) IsDead = true;
+
+            GameplayTraceHooks.Observe(TraceCategory.Stats, data.Trace, "DamageApplied", r => {
+                r.phase = "beforeDeathCallback";
+                r.links.targetId = GameplayTraceHooks.Identity(TraceOwner);
+                r.values = new[] {
+                    TraceValue.Text("statsId", GameplayTraceHooks.Identity(this)),
+                    TraceValue.Integer("hpBefore", before.Health), TraceValue.Integer("hpAfter", Health),
+                    TraceValue.Integer("shieldBefore", before.Shield), TraceValue.Integer("shieldAfter", Shield),
+                    TraceValue.Integer("specialBefore", before.SpecialShield), TraceValue.Integer("specialAfter", SpecialShield),
+                    TraceValue.Boolean("deadBefore", deadBefore), TraceValue.Boolean("deadAfter", IsDead)
+                };
+            });
+
+            if (!died) return;
+            string name = TraceOwner ? TraceOwner.name : "Unknown";
+            Debug.Log($"{name}: I died");
+            // 기존 즉시 사망 및 대기 Cast 취소 계약을 유지합니다.
+            Died?.Invoke();
         }
 
         public double TotalArmorPenetration()
@@ -219,7 +191,7 @@ namespace NoWebGame.Combat.Stats
                 total *= (1 - dr / 100.0);
             total *= OwnedPercentageFactor(EffectType.DRBoost);
 
-            // 잔여 피해 배율은 소수를 유지합니다. 정수 피해 변환은 ApplyDamage에서만 수행합니다.
+            // 잔여 피해 배율은 소수를 유지합니다. 정수 피해 변환은 TryCalculateHit에서 수행합니다.
             // 여러 DR의 곱셈 합성 후 최소 15%의 피해가 남도록 제한합니다.
             product=total;
             return Math.Max(0.15, total);

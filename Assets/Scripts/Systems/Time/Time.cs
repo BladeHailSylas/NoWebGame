@@ -19,6 +19,8 @@ namespace NoWebGame.Systems.Time
 
         internal static void Release(Ticker ticker, DelayScheduler scheduler)
         {
+            // 전역 시계가 이미 교체됐더라도 종료하는 세션의 처리기만 해제합니다.
+            ticker?.DamageBatches.Release();
             if (_observedTicker == ticker && _observedTicker != null)
             {
                 _observedTicker.OnTick -= TickHandler;

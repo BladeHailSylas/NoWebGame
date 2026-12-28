@@ -43,6 +43,7 @@ namespace NoWebGame.Combat.Runtime
         public VariableStorage VariableStorage { get; private set; }
         
         public DelayScheduler DelayScheduler { get; private set; }
+        internal DamageBatchProcessor DamageBatches { get; private set; }
         public SpriteManager SpriteManager { get; private set; } //Temporary
         public void RegisterSpriteManager(SpriteManager manager) //Also temporary
         {
@@ -78,6 +79,9 @@ namespace NoWebGame.Combat.Runtime
         public void RegisterScheduler(DelayScheduler scheduler)
         {
             DelayScheduler = scheduler;
+            // 독립 Scheduler를 쓰는 검사에는 다른 전투 세션의 처리기를 연결하지 않습니다.
+            DamageBatches = scheduler != null && ReferenceEquals(scheduler, Systems.Time.Time.DelayScheduler)
+                ? Systems.Time.Time.Ticker?.DamageBatches : null;
         }
 
         public void RegisterVariableStorage(VariableStorage storage)
