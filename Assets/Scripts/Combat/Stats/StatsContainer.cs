@@ -44,8 +44,13 @@ namespace NoWebGame.Combat.Stats
         public Dictionary<EffectType, Action<StatsContainer, BuffData>> remover;
 
         // ===== Constructor =====
-        public StatsContainer(BaseStatsContainer baseCon)
+        internal StatsBridge Receiver { get; set; }
+        private readonly DamageBatchProcessor _standalone;
+        internal DamageBatchProcessor Batches => Receiver?.Batches ?? _standalone;
+
+        public StatsContainer(BaseStatsContainer baseCon, NoWebGame.Systems.Time.Ticker clock = null)
         {
+            _standalone = clock?.DamageBatches;
             BaseHealth = baseCon.BaseHp;
             BaseHealthRegen = baseCon.BaseHpGen;
             BaseMana = baseCon.BaseMana;
@@ -59,6 +64,7 @@ namespace NoWebGame.Combat.Stats
 
         public void ResetToBase()
         {
+            Batches?.Discard(this, "Reset");
             var previousHp=Health; var previousMana=Mana; var previousArmor=Armor; var previousAttack=AttackDamage;
             // 활성 Stack의 기여를 보존합니다. 범위 검증도 상태를 바꾸기 전에 끝냅니다.
             GetResetBuffStats(out var attack, out var armor, out var speed);
@@ -104,75 +110,34 @@ namespace NoWebGame.Combat.Stats
 
         public void ReduceStat(ReduceType stat, DamageData data)
         {
-            if (stat == ReduceType.Health)
-            {
-                ApplyDamage(data);
-            }
+            if (stat != ReduceType.Health) return;
+            if (Receiver != null) Receiver.TakeDamage(data);
+            else QueueDamage(data);
         }
 
-        private void ObserveSkippedDamage(DamageData data, string reason)
+        internal void QueueDamage(DamageData data)
         {
-            GameplayTraceHooks.Observe(TraceCategory.Stats, data.Trace, "DamageApplied", r => {
-                r.phase = "skipped";
+            var batches = Batches ?? throw new InvalidOperationException("Damage requires a combat clock.");
+            if (batches.TryEnqueue(this, data)) return;
+            string reason = IsDead ? "AlreadyDead" : data.Value <= 0 ? "NonPositiveValue" :
+                batches.IsReleased ? "SessionReleased" : "InvalidDamage";
+            GameplayTraceHooks.Observe(TraceCategory.Stats, data.Trace, "DamageRejected", r => {
                 r.reason = reason;
                 r.links.targetId = GameplayTraceHooks.Identity(TraceOwner);
-                r.values = new[] { TraceValue.Integer("hpBefore", Health), TraceValue.Integer("hpAfter", Health),
-                    TraceValue.Boolean("deadAfter", IsDead) };
             });
             AttackLog.Write(data.Trace, "DamageSkipped", $"reason={reason}");
         }
 
-        private void ApplyDamage(DamageData data)
+        // 모든 대상의 수치 확정이 끝나기 전에는 외부 콜백을 실행하지 않습니다.
+        internal void CommitBatch(DamageBatchProcessor.Result result)
         {
-            if (IsDead || data.Value <= 0)
-            {
-                ObserveSkippedDamage(data, IsDead ? "AlreadyDead" : "NonPositiveValue");
-                return;
-            }
-
-            // 현재는 한 타격마다 계산 직후 반영합니다. 계산 자체는 실제 자원과 사망 상태를 바꾸지 않습니다.
-            var before = new DamageState(Health, Shield, SpecialShield);
-            var defense = CaptureDefense(data.Type);
-            if (!TryCalculateHit(data, before.Health, MaxHealth, defense, out var hit))
-            {
-                ObserveSkippedDamage(data, "InvalidDamage");
-                return;
-            }
-            var after = before.Absorb(hit.Amount, out int remaining);
-            ObserveCalculation(data, defense, hit);
-            CommitDamage(data, before, after, remaining);
-
-            AttackLog.Write(data.Trace, "DamageApplied", $"raw={hit.Raw} calculated={hit.Amount} health={before.Health}->{Health} healthDelta={Health - before.Health} shield={before.Shield}->{Shield} specialShield={before.SpecialShield}->{SpecialShield} dead={IsDead}");
-            AttackLog.Write(data.Trace, "DamageMath", $"armor={Armor} ap={data.APRatio} amplitude={data.Amplitude} reduction={TotalDamageReduction()} remaining={remaining}", true);
+            Health = result.After.Health;
+            Shield = result.After.Shield;
+            SpecialShield = result.After.SpecialShield;
+            if (result.Lethal) IsDead = true;
         }
 
-        private void CommitDamage(DamageData data, DamageState before, DamageState after, int remaining)
-        {
-            var deadBefore = IsDead;
-            Health = after.Health;
-            Shield = after.Shield;
-            SpecialShield = after.SpecialShield;
-            bool died = !deadBefore && remaining > 0 && Health == 0;
-            if (died) IsDead = true;
-
-            GameplayTraceHooks.Observe(TraceCategory.Stats, data.Trace, "DamageApplied", r => {
-                r.phase = "beforeDeathCallback";
-                r.links.targetId = GameplayTraceHooks.Identity(TraceOwner);
-                r.values = new[] {
-                    TraceValue.Text("statsId", GameplayTraceHooks.Identity(this)),
-                    TraceValue.Integer("hpBefore", before.Health), TraceValue.Integer("hpAfter", Health),
-                    TraceValue.Integer("shieldBefore", before.Shield), TraceValue.Integer("shieldAfter", Shield),
-                    TraceValue.Integer("specialBefore", before.SpecialShield), TraceValue.Integer("specialAfter", SpecialShield),
-                    TraceValue.Boolean("deadBefore", deadBefore), TraceValue.Boolean("deadAfter", IsDead)
-                };
-            });
-
-            if (!died) return;
-            string name = TraceOwner ? TraceOwner.name : "Unknown";
-            Debug.Log($"{name}: I died");
-            // 기존 즉시 사망 및 대기 Cast 취소 계약을 유지합니다.
-            Died?.Invoke();
-        }
+        internal void NotifyDeath() => Died?.Invoke();
 
         public double TotalArmorPenetration()
         {
@@ -200,7 +165,7 @@ namespace NoWebGame.Combat.Stats
         // ===== Regeneration =====
         public void TickRegen(long tick)
         {
-            // regen every second-like rate
+            if (IsDead) return;
             Health = Math.Min(MaxHealth, Health + HealthRegen);
             Mana = Math.Min(MaxMana, Mana + ManaRegen);
             //TODO: Regen은 OnInterval 이벤트에 등록하여 Tick마다 호출하지 않고, 일정 간격마다 호출되도록 변경하는 것이 좋습니다.

@@ -76,12 +76,13 @@ namespace NoWebGame.Combat.Runtime
             StackManager = stackManager;
         }
 
-        public void RegisterScheduler(DelayScheduler scheduler)
+        public void RegisterScheduler(DelayScheduler scheduler, Ticker clock = null)
         {
             DelayScheduler = scheduler;
             // 독립 Scheduler를 쓰는 검사에는 다른 전투 세션의 처리기를 연결하지 않습니다.
-            DamageBatches = scheduler != null && ReferenceEquals(scheduler, Systems.Time.Time.DelayScheduler)
-                ? Systems.Time.Time.Ticker?.DamageBatches : null;
+            DamageBatches = clock?.DamageBatches ??
+                (scheduler != null && ReferenceEquals(scheduler, Systems.Time.Time.DelayScheduler)
+                    ? Systems.Time.Time.Ticker?.DamageBatches : null);
         }
 
         public void RegisterVariableStorage(VariableStorage storage)

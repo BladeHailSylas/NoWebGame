@@ -121,6 +121,7 @@ namespace NoWebGame.Entities.Summon
 
         private void OnDisable()
         {
+            _statsBridge?.InvalidateDamage();
             GameplayTraceHooks.Entity(this,"disabled");
             _attacker?.Suspend("OwnerDisabled");
             _actBridge?.ClearMovementInput();
@@ -136,6 +137,7 @@ namespace NoWebGame.Entities.Summon
             if (_statsBridge.IsDead)
             {
                 Die();
+                return;
             }
             _stackManager.Tick(tick);
             _actBridge.Tick(tick);

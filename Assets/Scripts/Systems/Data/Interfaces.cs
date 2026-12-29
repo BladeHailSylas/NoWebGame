@@ -170,6 +170,7 @@ namespace NoWebGame.Systems.Data
 	{
 		OnGround, IsDead, IsImmune
 	}
+	[System.Obsolete]
 	public enum ReduceType
 	{
 		Health = 0, Mana

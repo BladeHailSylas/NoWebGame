@@ -38,7 +38,7 @@ def main():
         session = 'T13.GameplaySession1'
         test(compound, 'clock replaced mid-run', lambda r: checks.checkpoint(r,'cycleStart')[1].update(clockId='foreign'))
         test(compound, '600 Tick cadence changed', lambda r: checks.checkpoint(r,'cycleStart')[1].update(tick='999999'))
-        test(compound, 'wrong cumulative HP despite matching domain', lambda r: change_value(first(r,'DamageApplied'),'hpAfter',9998))
+        test(compound, 'wrong cumulative HP despite matching domain', lambda r: change_value(checks.damage_results(r)[0],'hpAfter',9998))
         test(compound, 'extra root cost', lambda r: change_value(first(r,'CastCommitted'),'manaAfter',999))
         test(compound, 'missing footer remains inconclusive', lambda r: r.pop(), 'Inconclusive')
         test(session, 'old session HP carried into new session', lambda r: change_value(next(x for x in checks.events(r,'ScenarioSnapshot') if x['phase']=='entity'),'hp',999))

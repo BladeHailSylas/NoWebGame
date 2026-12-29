@@ -27,6 +27,102 @@ namespace ExitLab
             return target;
         }
 
+        // 같은 입력을 기록기 시작 전과 후에 실행해 결정성과 대기열 정리를 함께 확인한다.
+        public static int Stress(string mode, List<string> samples)
+        {
+            var clock=new NoWebGame.Systems.Time.Ticker();
+            var targets=Enumerable.Range(0,32).Select(_=>new StatsContainer(
+                new BaseStatsContainer(10000,0,10,0,100,0,100),clock)).ToArray();
+            var watch=new System.Diagnostics.Stopwatch();
+            for(int n=1;n<=3;n++)
+            {
+                // 일부 Unity Mono 환경에서 스레드 할당 카운터는 0만 반환한다. 힙 순변화는 별도 열이다.
+                long heap=UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+                long start=GC.GetAllocatedBytesForCurrentThread();
+                for(int hit=0;hit<64;hit++)
+                    foreach(var target in targets) target.ReduceStat(ReduceType.Health,F(1));
+                if(targets.Any(t=>t.Health!=10000-64*(n-1)))throw new Exception("Early damage");
+                watch.Restart(); clock.Step(); watch.Stop();
+                long bytes=GC.GetAllocatedBytesForCurrentThread()-start;
+                if(targets.Any(t=>t.Health!=10000-64*n))throw new Exception("Wrong damage");
+                var processor=clock.DamageBatches;
+                foreach(var field in new[]{"_collecting","_resolving","_targets"})
+                {
+                    var collection=(System.Collections.ICollection)processor.GetType().GetField(field,
+                        System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(processor);
+                    if(collection.Count!=0)throw new Exception("Not drained: "+field);
+                }
+                samples.Add($"{mode},{n},{watch.Elapsed.TotalMilliseconds.ToString("F3",System.Globalization.CultureInfo.InvariantCulture)},{bytes},{UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong()-heap},{targets.Sum(t=>t.Health)}");
+            }
+            clock.Step();
+            return targets.Sum(t=>t.Health);
+        }
+
+        public static void VerifyApplication(Action<bool, string> check)
+        {
+            var clock = new NoWebGame.Systems.Time.Ticker();
+            var objects = new List<GameObject>();
+            StatsBridge Actor(string name)
+            {
+                var go = new GameObject(name);
+                objects.Add(go);
+                var owner = go.AddComponent<TemporaryAITarget>();
+                var context = new NoWebGame.Combat.Runtime.Context(owner, go, go.transform, null, null, null, null);
+                context.RegisterScheduler(null, clock);
+                var receiver = new StatsBridge(context, new BaseStatsContainer(100, 0, 10, 0, 100, 0, 100));
+                context.RegisterStats(receiver);
+                return receiver;
+            }
+            try
+            {
+                var a = Actor("First");
+                var b = Actor("Second");
+                var c = Actor("Callback target");
+                var first = objects[0].GetComponent<TemporaryAITarget>();
+                var second = objects[1].GetComponent<TemporaryAITarget>();
+                int deaths = 0;
+                bool peersDead = false, beforeSchedule = false;
+                a.Stats.Died += () =>
+                {
+                    deaths++;
+                    peersDead = b.IsDead && !first.targetable && !second.targetable;
+                    c.TakeDamage(F(9));
+                    clock.Step();
+                };
+                b.Stats.Died += () => deaths++;
+                clock.Schedule(1, tick => beforeSchedule = deaths == 2 && c.Stats.Health == 100);
+                a.TakeDamage(L(50));
+                a.TakeDamage(new DamageData(DamageType.Fixed, 150, 100, attacker:second.transform));
+                a.TakeDamage(N(100));
+                b.Stats.ReduceStat(ReduceType.Health, new DamageData(DamageType.Fixed, 100, 100, attacker:first.transform));
+                check(a.Stats.Health == 100 && b.Stats.Health == 100 && deaths == 0, "receipt does not apply damage");
+                clock.Step();
+                check(clock.TickCount == 1 && beforeSchedule && peersDead && a.IsDead && b.IsDead,
+                    "both deaths and exclusions precede callbacks and Schedule");
+                clock.Step();
+                check(c.Stats.Health == 91 && deaths == 2, "callback hits next tick exactly once");
+                c.TakeDamage(F(50));
+                c.ResetStats();
+                c.TakeDamage(L(20));
+                c.TakeDamage(F(40));
+                clock.Step();
+                check(c.Stats.Health == 52, "Reset drops old damage but keeps new life in same tick");
+                c.TakeDamage(new DamageData(DamageType.Fixed, int.MaxValue, 200));
+                c.TakeDamage(F(1));
+                clock.Step();
+                check(c.Stats.Health == 51, "invalid individual hit isolated");
+                c.TakeDamage(F(int.MaxValue));
+                c.TakeDamage(F(int.MaxValue));
+                clock.Step();
+                check(c.IsDead && c.Stats.Health == 0, "64-bit batch commits without wrapping");
+                a.ResetStats();
+                a.TakeDamage(F(1));
+                clock.DamageBatches.Release();
+                check(a.Stats.Health == 100 && first.targetable, "release drops pending work and revival restores selection");
+            }
+            finally { foreach (var go in objects) UnityEngine.Object.DestroyImmediate(go); }
+        }
+
         public static void Run()
         {
             if (!Application.isBatchMode || !File.Exists("TargetMaskMigrationTestCopy.marker"))
@@ -149,8 +245,8 @@ namespace ExitLab
                     "defense captured per request");
                 Check(batches.BeginTick(302).Count == 0, "no replay");
                 batches.TryEnqueue(b, C(50));
-                // 3단계에서 독립적으로 남아 있는 즉시 경로로 계산 직전의 실제 HP만 변경합니다.
-                b.ReduceStat(ReduceType.Health, F(20));
+                // 다른 효과로 계산 직전 HP가 바뀐 상황만 모사합니다.
+                typeof(StatsContainer).GetProperty("Health").SetValue(b, 80);
                 var late = batches.BeginTick(303).Single();
                 Check(late.Before.Health == 80 && late.After.Health == 40 && b.Health == 80,
                     "initial HP read at calculation, real HP unchanged by batch");

@@ -245,9 +245,11 @@ namespace ExitLab
             }
             using var f = new Fixture(); var a = f.Actor(); var p = ProbeFor(4, 10); a.Bind(p, 30);
             a.Cast(SkillSlot.Attack); a.Kill();
+            Check(!a.Stats.IsDead && a.Attack.IsPending(SkillSlot.Attack), "lethal request leaves caster active until next tick");
+            f.Step();
             Check(f.Commands[0].Commit.State == CastCommitState.Cancelled && a.Owner.isActiveAndEnabled, "death cancels before owner deactivation");
             Check(a.Stats.Stats.Mana == 70 && !a.Attack.IsPending(SkillSlot.Attack), "death releases Pending without refund");
-            a.Stats.ResetStats(); f.Step(5); a.Cast(SkillSlot.Attack);
+            a.Stats.ResetStats(); f.Step(4); a.Cast(SkillSlot.Attack);
             Check(p.Count == 0 && f.Commands.Count == 1, "stat reset cannot revive old cast or reset CD");
             f.Step(5); a.Cast(SkillSlot.Attack); a.Attack.Suspend("TestDisabled"); a.Attack.Resume(); f.Step(4);
             Check(p.Count == 0 && a.Stats.Stats.Mana == 70, "suspend/resume preserves spent Mana and cancels pending");

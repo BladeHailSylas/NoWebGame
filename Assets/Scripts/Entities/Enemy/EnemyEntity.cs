@@ -139,6 +139,7 @@ namespace NoWebGame.Entities.Enemy
 
         private void OnDisable()
         {
+            _statsBridge?.InvalidateDamage();
             GameplayTraceHooks.Entity(this,"disabled");
             _attacker?.Suspend("OwnerDisabled");
             _actBridge?.ClearMovementInput();
@@ -161,6 +162,7 @@ namespace NoWebGame.Entities.Enemy
         private void TickHandler(long tick)
         {
             _stackManager.Tick(tick);
+            if (_statsBridge.IsDead) return;
             if (temporaryAIEnabled)
             {
                 if (_brain == null) StartAI();
@@ -210,11 +212,10 @@ namespace NoWebGame.Entities.Enemy
             protected override void ExecuteCore(CastContext ctx)
             {
                 if (!ctx.Caster || !ctx.Caster.TryGetComponent<EnemyEntity>(out var owner)) return;
-                var before = owner._statsBridge.Stats.Health;
                 var selfContext = new CastContext(ctx.Mech, ctx.Caster, SkillTarget.ForEntity(owner),
                     ctx.Damage, ctx.Var, ctx.Mode, ctx.Exit, ctx.OriginCastPosition, ctx.Trace, ctx.Source, ctx.SwitchSelection);
                 base.ExecuteCore(selfContext);
-                Debug.Log($"[TemporaryTrigger] {owner.name}: payload={ctx.Damage.Attack}, HP={before}->{owner._statsBridge.Stats.Health}", owner);
+                Debug.Log($"[TemporaryTrigger] {owner.name}: payload={ctx.Damage.Attack}, HP at request={owner._statsBridge.Stats.Health}", owner);
             }
         }
 

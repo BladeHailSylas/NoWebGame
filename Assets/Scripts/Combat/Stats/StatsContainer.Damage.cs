@@ -95,11 +95,12 @@ namespace NoWebGame.Combat.Stats
             return true;
         }
 
-        private static void ObserveCalculation(DamageData data, DamageDefense defense, HitCalculation hit)
+        internal static void ObserveCalculation(DamageData data, DamageDefense defense, HitCalculation hit, string batchId, long sequence, long tick, string clockId)
         {
             GameplayTraceHooks.Observe(TraceCategory.Stats, data.Trace, "DamageCalculated", r => {
                 bool mitigated = data.Type != DamageType.Fixed;
                 r.values = new[] {
+                    TraceValue.Text("batchId", batchId), TraceValue.Text("sequence", sequence.ToString()),
                     TraceValue.Number("raw", hit.Raw), TraceValue.Integer("armor", defense.Armor),
                     TraceValue.Number("ap", data.APRatio),
                     new TraceValue { name="drProduct", kind="number", number=defense.Product, known=mitigated },
@@ -110,7 +111,7 @@ namespace NoWebGame.Combat.Stats
                     new TraceValue { name="armorFactor", kind="number", number=hit.ArmorFactor, known=mitigated },
                     TraceValue.Boolean("fixedBypass", !mitigated)
                 };
-            });
+            }, new TraceClock(tick, clockId));
         }
     }
 }

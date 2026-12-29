@@ -106,9 +106,13 @@ namespace ExitLab
             long lethalTick = GameTime.Ticker.TickCount;
             // DamageData.Value는 백분율입니다. 1000 * 100% = 1000 Fixed 피해를 실제 수신합니다.
             actor.TakeDamage(new DamageData(DamageType.Fixed, 1000, 100, 0, 1, actor.transform));
+            evidence.Check(!stats.IsDead && stats.Health == 1000 && attacker.IsPending(SkillSlot.Skill1),
+                "lethal request does not cancel or apply on receipt");
+            while (GameTime.Ticker.TickCount == lethalTick) yield return null;
+            lethalTick++;
             evidence.Check(stats.Health == 0 && stats.IsDead && !attacker.IsPending(SkillSlot.Skill1) && stats.Mana == 90,
                 "lethal damage marks death and cancels Pending without refund");
-            if (targetability) evidence.Check(!actor.targetable && !captured.IsValid, "death invalidates captured Enemy immediately");
+            if (targetability) evidence.Check(!actor.targetable && !captured.IsValid, "applied death invalidates captured Enemy before normal actions");
             while (GameTime.Ticker.TickCount < lethalTick + 30) yield return null;
             var observation = new Observation {
                 lethalTick = lethalTick, observedTick = GameTime.Ticker.TickCount,
@@ -136,10 +140,18 @@ namespace ExitLab
                 evidence.Check(!stats.IsDead && stats.Health > 0 && captured.IsValid, "ResetStats restores previous targetability");
                 evidence.Check(EntityAttackSelection.ValidateIdentity(actor, actor, TargetRelationMask.Self) == "Allowed",
                     "selection accepts revived target");
+                actor.TakeDamage(new DamageData(DamageType.Fixed, 500, 100, attacker:actor.transform));
+                actor.gameObject.SetActive(false);
+                actor.gameObject.SetActive(true);
+                long disabledTick = GameTime.Ticker.TickCount;
+                while (GameTime.Ticker.TickCount == disabledTick) yield return null;
+                evidence.Check(stats.Health == 1000, "disable and re-enable discard old damage");
                 actor.targetable = false;
                 stats.ResetToBase();
                 evidence.Check(!actor.targetable, "live reset preserves independent exclusion");
                 actor.TakeDamage(new DamageData(DamageType.Fixed, 1000, 100, 0, 1, actor.transform));
+                long second = GameTime.Ticker.TickCount;
+                while (GameTime.Ticker.TickCount == second) yield return null;
                 evidence.Check(stats.IsDead, "second lethal event delivered");
                 stats.ResetToBase();
                 evidence.Check(!stats.IsDead && !actor.targetable, "revival preserves pre-death exclusion");

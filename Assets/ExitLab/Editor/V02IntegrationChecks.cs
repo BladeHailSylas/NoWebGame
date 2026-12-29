@@ -7,6 +7,8 @@ using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using KeyboardState = UnityEngine.InputSystem.LowLevel.KeyboardState;
 using NoWebGame.Characters;
 using NoWebGame.Combat.Actions;
 using NoWebGame.Combat.Casting;
@@ -62,6 +64,236 @@ namespace ExitLab
         {
             if(!Application.isBatchMode || !File.Exists("TargetMaskMigrationTestCopy.marker"))throw new InvalidOperationException("Validation copy only");
             if(SessionState.GetBool(Key,false))throw new InvalidOperationException("V2 already running or unfinished");
+        }
+        // 실제 게임 세션 전용. 한 사례가 실패하더라도 다른 검사와 독립적으로 실행한다.
+        // 참조가 남는지 보기 위해 매 회차 대상만 교체하고 시계는 계속 살려 둔다.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference Wave(Ticker clock)
+        {
+            WeakReference sample=null;
+            for(int i=0;i<32;i++)
+            {
+                var stats=new StatsContainer(new BaseStatsContainer(1000,0,100,0,100,0,100),clock);
+                for(int j=0;j<16;j++)stats.ReduceStat(ReduceType.Health,new DamageData(DamageType.Fixed,1,100));
+                if(i==clock.TickCount%2)sample=new WeakReference(stats);
+                if(i%2==0)stats.ResetToBase();
+            }
+            clock.Step();
+            return sample;
+        }
+        public static void RunStressRetention()
+        {
+            Guard();
+            var clock=new Ticker();
+            var samples=new WeakReference[2048];
+            var rows=new List<string>{"ticks,weak_alive,managed_bytes"};
+            for(int i=0;i<samples.Length;i++)
+            {
+                samples[i]=Wave(clock);
+                if((i+1)%256!=0)continue;
+                GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();
+                int alive=samples.Count(x=>x!=null && x.IsAlive);
+                rows.Add($"{i+1},{alive},{GC.GetTotalMemory(false)}");
+            }
+            GC.KeepAlive(clock);
+            File.WriteAllLines(Path.Combine(Output,"retention.csv"),rows);
+            if(samples.Take(1792).Any(x=>x.IsAlive))throw new Exception("old targets retained");
+        }
+        // 검증 사본의 Play Mode에서만 수동 시각 검사에 사용할 수 있다.
+        [MenuItem("ExitLab/Damage/Player hit 20")]
+        static void PreviewHit()=>PreviewPlayer(false);
+        [MenuItem("ExitLab/Damage/Player lethal")]
+        static void PreviewDeath()=>PreviewPlayer(true);
+        static void PreviewPlayer(bool lethal)
+        {
+            if(!Application.isPlaying || !File.Exists("TargetMaskMigrationTestCopy.marker"))
+                throw new InvalidOperationException("Play Mode in validation copy only");
+            var player=Object.FindFirstObjectByType<NoWebGame.Entities.Player.PlayerEntity>();
+            if(!player || GameTime.Ticker==null)throw new InvalidOperationException("Active PlayerEntity and Ticker required");
+            var stats=((StatsBridge)Get(player,"_statsBridge")).Stats;
+            var ticker=GameTime.Ticker;
+            int hp=stats.Health;
+            player.TakeDamage(new DamageData(DamageType.Fixed,lethal?1000000:20,100,attacker:player.transform));
+            Debug.Log($"[Preview] receipt {ticker.TickCount} HP={hp}->{stats.Health} shield={stats.Shield} special={stats.SpecialShield}");
+            ticker.Schedule(1,t=>Debug.Log($"[Preview] next {t} HP={stats.Health} dead={stats.IsDead}"));
+        }
+
+        public static void RunBodies()=>RunExtra("Bodies");
+        public static void RunFlight()=>RunExtra("Flight");
+        public static void RunOverlap()=>RunExtra("Overlap");
+        static void RunExtra(string mode){Guard();SessionState.SetString(Key+".extra",mode);Run();}
+        static IEnumerable<object> Extra(string mode)
+        {
+            Begin("Damage."+mode); world=new World();
+            var source=world.Actor("Source",Vector2.zero);
+            var target=world.Actor("Receiver",new Vector2(2,0),world.Spec(allowed:true),"You");
+            foreach(var step in Until(()=>Get(source,"_stackManager")!=null&&Get(target,"_stackManager")!=null))yield return step;
+            var clock=GameTime.Ticker;
+            var hit=new DamageMechanism{type=DamageType.Fixed,damageValue=100};
+            hit.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+            var damage=new DamageData(DamageType.Fixed,100,100,attacker:source.transform);
+            if(mode=="Overlap")
+            {
+                // 1 Tick 수명으로 최초 영역 질의만 실행한다.
+                Physics2D.SyncTransforms();
+                var go=world.Go("Single area");go.transform.position=target.transform.position;
+                var area=go.AddComponent<AreaEntity>();
+                area.areaShape=new NoWebGame.Moves.ObjectEntity.CircleArea{Radius=700};
+                var settings=new AreaMechanism{lifeTick=1,onEnter=new(){new(){mechanism=hit,mode=TargetMode.TowardsEntity}},onExpire=new()};
+                settings.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+                area.Init(new CastContext(settings,source.transform,SkillTarget.At(target.transform.position),damage));
+                // Area 생성 다음 Tick에 onEnter 자식이 실행된다. 그 수신 Tick에 직접 피해를 더한다.
+                foreach(var step in ToTick(Tick+1))yield return step;
+                target.TakeDamage(new DamageData(DamageType.Fixed,40,100,attacker:source.transform));
+                long start=Tick;
+                Check(Stats(target).Stats.Health==1000,"both hits deferred");
+                foreach(var step in ToTick(start+1))yield return step;
+                Check(Stats(target).Stats.Health==860,"area 100 plus direct 40",860,Stats(target).Stats.Health);
+                foreach(var step in ToTick(start+5))yield return step;
+                Check(Stats(target).Stats.Health==860,"no repeated loss");
+            }
+            else if(mode=="Flight")
+            {
+                var shot=world.Shot(source,target,hit,speed:3,life:100,damage:damage);
+                long start=Tick;
+                foreach(var step in ToTick(start+2))yield return step;
+                Check(shot && Stats(target).Stats.Health==1000,"projectile in flight");
+                source.TakeDamage(new DamageData(DamageType.Fixed,1000,100,attacker:source.transform));
+                foreach(var step in ToTick(start+3))yield return step;
+                Check(shot && Stats(source).IsDead && source.isActiveAndEnabled,"source dead before impact, not destroyed");
+                foreach(var step in ToTick(start+105))yield return step;
+                Check(Stats(target).Stats.Health==900,"impact survives source death",900,Stats(target).Stats.Health);
+            }
+            else
+            {
+                GameObject Body(string name,int x)
+                {
+                    var g=world.Go(name);g.SetActive(false);g.transform.position=new Vector2(x,0);
+                    g.layer=LayerMask.NameToLayer("You");g.AddComponent<BoxCollider2D>();
+                    g.AddComponent<Rigidbody2D>().bodyType=RigidbodyType2D.Kinematic;return g;
+                }
+                var pg=Body("Input player",10);
+                // Player와 소환체보다 먼저 접수하고 같은 Tick의 실제 이동 처리를 관찰한다.
+                Action<long> receive=null;
+                void Before(long t)=>receive?.Invoke(t);
+                clock.OnTick+=Before;
+                var renderer=pg.AddComponent<SpriteRenderer>();
+                pg.AddComponent<NoWebGame.UIs.SpriteManager>();
+                var player=pg.AddComponent<NoWebGame.Entities.Player.PlayerEntity>();
+                var spec=world.Spec(world.Skill(new Probe()));spec.baseSpeed=100;
+                player.InstallSpec(spec);Set(player,"targetResolver",world.Resolver);Set(player,"commandCollector",world.Collector);pg.SetActive(true);
+                var sg=Body("Summon",15);
+                var summon=sg.AddComponent<NoWebGame.Entities.Summon.SummonEntity>();
+                summon.baseHp=1000;summon.baseSpeed=100;sg.SetActive(true);
+                var mech=new SummonMechanism();mech.ConfigureRelativeTargets(TargetRelationMask.Self);
+                summon.Init(new CastContext(mech,player.transform,SkillTarget.ForEntity(player),default));
+                var ps=(StatsBridge)Get(player,"_statsBridge");var ss=(StatsBridge)Get(summon,"_statsBridge");
+                var act=(ActBridge)Get(player,"_actBridge");var sa=(ActBridge)Get(summon,"_actBridge");
+                var controls=(InputSystem_Actions)Get(player,"_controls");
+                var devices=controls.asset.devices;
+                var inputSettings=InputSystem.settings;
+                var update=inputSettings.updateMode;var focus=inputSettings.editorInputBehaviorInPlayMode;var background=inputSettings.backgroundBehavior;
+                Keyboard keyboard=null;
+                try
+                {
+                    world.Runner.enabled=false;
+                    inputSettings.updateMode=InputSettings.UpdateMode.ProcessEventsManually;
+                    inputSettings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                    inputSettings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                    keyboard=InputSystem.AddDevice<Keyboard>();controls.asset.devices=new InputDevice[]{keyboard};
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(UnityEngine.InputSystem.Key.D));InputSystem.Update();
+                    sa.SetMovementInput(Vector2.right);
+                    receive=t=>
+                    {
+                        player.TakeDamage(new DamageData(DamageType.Fixed,1000,100,attacker:player.transform));
+                        summon.TakeDamage(new DamageData(DamageType.Fixed,1000,100,attacker:summon.transform));
+                    };
+                    clock.Step();receive=null;
+                    long start=Tick;
+                    Check((long)Get(act,"_tick")==start && (long)Get(sa,"_tick")==start,"both action ticks permitted on receipt");
+                    Check(renderer.color==Color.red && ps.Stats.Health==1000,"Flash begins at receipt before HP loss");
+                    Check((Vector2)Get(Get(player,"_mover"),"_moveVector")==Vector2.right,"D reaches Mover on receipt tick");
+                    for(int i=0;i<8;i++)yield return null;
+                    Check(Tick==start && ps.Stats.Health==1000 && ss.Stats.Health==1000,"pause retains pending damage");
+                    Check(act.MovementInput.x>0,"virtual keyboard reached Player.Move",1,act.MovementInput.x);
+                    world.Runner.enabled=true;
+                    foreach(var step in ToTick(start+1))yield return step;
+                    Check(ps.IsDead && ss.IsDead && (!sg || !sg.activeSelf),"resume applies lethal damage before summon action");
+                    Check((long)Get(act,"_tick")<=start && (long)Get(sa,"_tick")<=start,"no post-death action");
+                    foreach(var step in ToTick(start+4))yield return step;
+                    foreach(var step in Until(()=>renderer.color==Color.white,120))yield return step;
+                    Check(renderer.color==Color.white,"Flash restores original renderer color");
+                    Check(!sg && ps.Stats.Health==0,"summon destroyed and player stays dead");
+                }
+                finally
+                {
+                    clock.OnTick-=Before;
+                    if(keyboard!=null)InputSystem.RemoveDevice(keyboard);
+                    controls.asset.devices=devices;inputSettings.updateMode=update;
+                    inputSettings.editorInputBehaviorInPlayMode=focus;inputSettings.backgroundBehavior=background;
+                }
+            }
+            foreach(var step in End())yield return step;
+        }
+        public static void RunDeathWindow(){Guard();SessionState.SetBool(Key+".window",true);Run();}
+
+        // 프레임 단위 대기는 여러 Tick을 건너뛸 수 있어 실제 구독 순서 양쪽에서 관찰한다.
+        static IEnumerable<object> DeathWindow()
+        {
+            Begin("Damage.Window"); world=new World();
+            var probe=new Probe();
+            JsonUtility.FromJsonOverwrite("{\"delayTicks\":1}",probe);
+            var spec=world.Spec(world.Skill(probe)); spec.baseSpeed=100; spec.baseHpGen=100;
+            var clock=GameTime.Ticker;
+            EnemyEntity actor=null,bot=null;
+            int decisions=0;
+            void Before(long t)
+            {
+                if(t==300)
+                {
+                    foreach(var e in new[]{actor,bot})
+                        e.TakeDamage(new DamageData(DamageType.Fixed,1000,100,attacker:e.transform));
+                    decisions=bot.AIDecisionCount;
+                }
+                if(t==300 || t==301)
+                {
+                    Act(actor).SetMovementInput(t==300?Vector2.right:Vector2.left);
+                    Attack(actor).EnqueueCast(t==300?SkillSlot.Attack:SkillSlot.Skill1);
+                }
+            }
+            bool live=false,blocked=false;
+            void After(long t)
+            {
+                var s=Stats(actor).Stats;
+                if(t==300)
+                    live=s.Health==1000 && s.Mana==90 && Attack(actor).IsPending(SkillSlot.Attack)
+                        && (Vector2)Get(Get(actor,"_mover"),"_moveVector")==Vector2.right
+                        && (long)Get(Act(actor),"_tick")==300 && bot.AIDecisionCount==decisions+1;
+                if(t==301)
+                    blocked=s.Health==0 && s.IsDead && Stats(bot).IsDead && s.Mana==90
+                        && !Attack(actor).IsPending(SkillSlot.Attack) && !Attack(actor).IsPending(SkillSlot.Skill1)
+                        && (Vector2)Get(Get(actor,"_mover"),"_moveVector")==Vector2.right
+                        && (long)Get(Act(actor),"_tick")==300 && bot.AIDecisionCount==decisions+1;
+            }
+            clock.OnTick+=Before;
+            actor=world.Actor("Window",Vector2.zero,spec);
+            var m=new DamageMechanism{type=DamageType.Normal,damageValue=100};
+            m.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+            JsonUtility.FromJsonOverwrite("{\"maxRange\":10000}",m);
+            bot=world.Actor("WindowAI",new Vector2(5,0),world.Spec(world.Skill(m,TargetMode.TowardsEntity)));
+            bot.ConfigureTemporaryAI(world.Collector,12345,1);
+            // EnemyEntity는 Start에서 등록한다. 그 전에는 After가 실제 행동보다 먼저 호출된다.
+            foreach(var step in Until(()=>Get(actor,"_subscribedTicker")!=null && Get(bot,"_subscribedTicker")!=null))yield return step;
+            clock.OnTick+=After;
+            try { foreach(var step in ToTick(365))yield return step; }
+            finally { clock.OnTick-=Before; clock.OnTick-=After; }
+            File.WriteAllText(Path.Combine(Output,"window.txt"),
+                $"live={live}, blocked={blocked}, AI={decisions}->{bot.AIDecisionCount}, commands={world.Commands.Count}, dispatch={probe.Calls}, lastAct={Get(Act(actor),"_tick")}, HP={Stats(actor).Stats.Health}, MP={Stats(actor).Stats.Mana}");
+            Check(live,"300 lethal receipt permits cast cost, movement Tick and AI decision");
+            Check(blocked,"301 dead before action, pending cancelled, no new cast or AI");
+            Check(probe.Calls==0 && Stats(actor).Stats.Health==0 && (long)Get(Act(actor),"_tick")==300
+                && Stats(actor).Stats.Mana==90 && world.Commands.Count==1,"no dispatch, regeneration, refund or later movement Tick");
+            foreach(var step in End())yield return step;
         }
         public static void RunTimeoutProbe(){Guard();SessionState.SetBool(Key+".timeoutProbe",true);RunNatural();}
         public static void RunChains(){Guard();SessionState.SetBool(Key+".chainsOnly",true);SessionState.SetBool(Key+".naturalOnly",true);Run();}
@@ -211,7 +443,7 @@ namespace ExitLab
                 var e=g.AddComponent<EnemyEntity>();e.InstallSpec(spec??Spec());Set(e,"targetResolver",Resolver);Set(e,"commandCollector",Collector);
                 Set(e,"temporaryAIEnabled",ai);Set(e,"decisionInterval",30);g.SetActive(true);return e;
             }
-            public ProjectileEntity Shot(EnemyEntity source,EnemyEntity target,INewMechanism onHit,INewMechanism onEnd=null,int speed=120,int life=30)
+            public ProjectileEntity Shot(EnemyEntity source,EnemyEntity target,INewMechanism onHit,INewMechanism onEnd=null,int speed=120,int life=30,DamageData damage=default)
             {
                 var g=Go("V2 natural projectile");g.transform.position=source.transform.position;
                 g.AddComponent<Rigidbody2D>().bodyType=RigidbodyType2D.Kinematic;g.AddComponent<CircleCollider2D>().radius=.1f;
@@ -220,7 +452,7 @@ namespace ExitLab
                     onCompleted=onEnd==null?new():new(){new(){mechanism=onEnd,mode=TargetMode.TowardsSelf}},
                     onInterrupted=onEnd==null?new():new(){new(){mechanism=onEnd,mode=TargetMode.TowardsSelf}}};
                 m.ConfigureRelativeTargets(All&~TargetRelationMask.Self);
-                p.Init(new CastContext(m,source.transform,SkillTarget.ForEntity(target),default));return p;
+                p.Init(new CastContext(m,source.transform,SkillTarget.ForEntity(target),damage));return p;
             }
             public void CleanupActors(V1CheckEvidence result)
             {
@@ -232,6 +464,19 @@ namespace ExitLab
         }
         static IEnumerable<object> Main()
         {
+            var extra=SessionState.GetString(Key+".extra","");
+            if(extra!="")
+            {
+                SessionState.EraseString(Key+".extra");
+                foreach(var step in Extra(extra))yield return step;
+                yield break;
+            }
+            if(SessionState.GetBool(Key+".window",false))
+            {
+                SessionState.SetBool(Key+".window",false);
+                foreach(var step in DeathWindow())yield return step;
+                yield break;
+            }
             if(SessionState.GetBool(Key+".timeoutProbe",false))
             {
                 Begin("B04.V2.TimeoutProbe");world=new World();world.Actor("Timeout probe",Vector2.zero);
@@ -288,7 +533,7 @@ namespace ExitLab
             foreach(var step in Until(()=>Get(e,"_stackManager")!=null))yield return step;
             foreach(var step in ToTick(1800))yield return step;Set(e,"enableTriggerableStack",false);
             foreach(var step in Until(()=>Stats(e).Stats.Health==970,10))yield return step;
-            Check(Tick==1801,"thirtieth queued request resolves at following natural Tick",1801,Tick);
+            Check(Tick==1802,"consume at 1801, apply self damage at 1802",1802,Tick);
             Check(Stats(e).Stats.Mana==100&&world.Commands.Count==0&&!Attack(e).IsPending(SkillSlot.Attack),"ten direct triggers do not charge root resources");
             Check(States(Stacks(e)).Count==0&&Count(Stacks(e),"_metadata")==0,"all consumed state and payload absent");
             foreach(var step in ToTick(Tick+5))yield return step;Check(Stats(e).Stats.Health==970,"no extra automatic request after stop");

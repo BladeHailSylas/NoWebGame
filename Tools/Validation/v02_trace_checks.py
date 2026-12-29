@@ -24,6 +24,87 @@ def events(rows, name):
     return [r for r in rows if r['eventName'] == name]
 
 
+def damage_results(rows):
+    # Historical sessions retain one DamageApplied per hit.
+    return events(rows, 'DamageBatchApplied') or events(rows, 'DamageApplied')
+
+
+def validate_damage_batches(rows):
+    from collections import defaultdict
+    groups = defaultdict(lambda: defaultdict(list))
+    names = {'DamageQueued', 'DamageCalculated', 'DamageContribution', 'DamageBatchApplied', 'DamageDiscarded'}
+    if not any(r['eventName'] in names - {'DamageCalculated'} for r in rows):
+        return
+    require(not events(rows, 'DamageApplied'), 'mixed immediate and batch damage')
+    for r in rows:
+        if r['eventName'] in names:
+            groups[value(r, 'batchId')][r['eventName']].append(r)
+    priority = {'CurrentPercent': 0, 'Fixed': 1, 'Normal': 1, 'MaxPercent': 2, 'LostPercent': 3}
+    for group in groups.values():
+        queued = group['DamageQueued']
+        require(bool(queued), 'batch without receipt')
+        end = group['DamageBatchApplied'] + group['DamageDiscarded']
+        count(end, 1, 'one terminal per batch')
+        terminal = end[0]
+        tick = int(queued[0]['tick'])
+        require(all(int(r['tick']) == tick and int(r['seq']) < int(terminal['seq'])
+                    and r['clockId'] == terminal['clockId'] for r in queued), 'receipt clock/order')
+        if group['DamageDiscarded']:
+            require(not group['DamageContribution'] and not group['DamageCalculated']
+                    and terminal['reason'], 'discarded batch changed state')
+            continue
+        require(int(terminal['tick']) == tick + 1 and int(value(terminal,'receivedTick')) == tick,
+                'damage must apply on next tick')
+        require(all(value(q,'statsId') == value(terminal,'statsId') for q in queued), 'different receiver')
+        require(len(queued) == value(terminal,'count'), 'batch count')
+        hits = group['DamageContribution']
+        count(hits, len(queued), 'contributions')
+        seqs = [int(value(q,'sequence')) for q in queued]
+        require(seqs == sorted(set(seqs)), 'duplicate or unordered receipt')
+        expected = sorted(queued, key=lambda q: priority[value(q,'type')])
+        calculations = group['DamageCalculated']
+        count(calculations, sum(h['reason']=='Calculated' for h in hits), 'valid calculations')
+        by_sequence = {value(c,'sequence'): c for c in calculations}
+        hp, shield, special = [value(terminal,k+'Before') for k in ('hp','shield','special')]
+        total = excess = 0
+        for order,(q,h) in enumerate(zip(expected,hits),1):
+            seq = value(q,'sequence')
+            require(h['clockId'] == terminal['clockId'] and h['links']['damageId'] == q['links']['damageId'], 'contribution identity')
+            require(value(h,'sequence') == seq and value(h,'order') == order, 'unstable damage priority')
+            require(int(h['tick']) == tick + 1 and int(q['seq']) < int(h['seq']) < int(terminal['seq']), 'contribution order')
+            amount = value(h,'amount')
+            require(amount >= 0 and value(h,'hpBefore') == hp, 'invalid virtual HP')
+            if h['reason'] == 'Calculated':
+                c = by_sequence[seq]
+                require(c['clockId'] == terminal['clockId'] and c['links']['damageId'] == q['links']['damageId'], 'calculation identity')
+                require(value(c,'damageAfterMitigation') == amount and int(c['tick']) == tick + 1
+                        and int(q['seq']) < int(c['seq']) < int(h['seq']), 'calculation mismatch')
+            else:
+                require(h['reason']=='InvalidDamage' and amount==0 and seq not in by_sequence, 'invalid hit contributed')
+            total += amount
+            for key, available in [('special',special), ('shield',shield), ('loss',hp)]:
+                used = min(available,amount)
+                require(value(h,key)==used, 'incorrect absorption '+key)
+                amount -= used
+            special -= value(h,'special')
+            shield -= value(h,'shield')
+            hp -= value(h,'loss')
+            require(value(h,'excess')==amount, 'hit excess mismatch')
+            excess += amount
+        require([hp,shield,special]==[value(terminal,k+'After') for k in ('hp','shield','special')], 'batch final state')
+        require(total==int(value(terminal,'total')) and excess==int(value(terminal,'excess')), 'batch totals')
+        require(value(terminal,'deadAfter') == (value(terminal,'hpBefore') > 0 and hp == 0), 'death transition')
+
+
+def check_damage_batch(rows):
+    applied = events(rows,'DamageBatchApplied')
+    count(applied, 6, 'application fixtures')
+    require([(int(value(r,'total')), value(r,'hpAfter'), int(value(r,'excess'))) for r in applied] ==
+            [(300,0,200), (100,0,0), (9,91,0), (48,52,0), (1,51,0), (4294967294,0,4294967243)],
+            'death, reentry, reset and wide totals')
+    require([r['reason'] for r in events(rows,'DamageDiscarded')] == ['Reset','SessionReleased'], 'discard reasons')
+
+
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
@@ -188,7 +269,7 @@ def variable(rows):
 
 def damage(rows):
     expected = [100, 80, 60, 15, 15, 15, 100, 0, 80, 81, 70, 80, 90, 100, 100]
-    applied = events(rows, 'DamageApplied'); count(applied, len(expected), 'actual damage applications')
+    applied = damage_results(rows); count(applied, len(expected), 'actual damage applications')
     commits = events(rows, 'CastCommitted'); count(commits, len(expected), 'damage roots')
     starts = events(rows, 'ExecutionStarted'); count(starts, len(expected), 'DamageMechanism executions')
     for row, loss in zip(applied, expected):
@@ -330,9 +411,11 @@ def check_enemy_trigger(rows):
     require([int(r['tick']) for r in changes]==[60*i+1 for i in range(1,31)],'natural queue phase and Tick cadence')
     consumed=events(rows,'TriggerConsumed');count(consumed,10,'one trigger per three requests')
     count(events(rows,'ExecutionStarted'),10,'direct Damage executions')
-    count(events(rows,'DamageApplied'),10,'ten actual HP changes')
+    count(damage_results(rows),10,'ten actual HP changes')
     require(not events(rows,'CastCommitted'),'temporary Trigger charged root cost')
-    for i,(c,d) in enumerate(zip(consumed,events(rows,'DamageApplied'))):
+    for i,(c,d) in enumerate(zip(consumed,damage_results(rows))):
+        if d['eventName'] == 'DamageBatchApplied':
+            require(int(d['tick']) == int(c['tick'])+1, 'trigger consumption precedes actual damage by one tick')
         require(value(c,'payload')==3 and c['links']['stateId'] and int(c['seq'])<int(d['seq']),'payload captured before direct damage')
         require(value(d,'hpBefore')==1000-3*i and value(d,'hpAfter')==997-3*i,'independent cumulative self damage')
         require(d['links']['effectId']==value(c,'preparedEffectId'),'consumed Trigger effect reaches actual damage')
@@ -345,7 +428,7 @@ def check_ai_damage_policy(rows, mode):
     require(bool(target) and c['links']['rootId']==choice[0]['links']['rootId'],'AI choice root identity')
     prepared=events(rows,'TargetPrepared');count(prepared,1,'explicit Target preparation')
     require(prepared[0]['links']['targetId']==target,'explicit target replaced')
-    decisions=events(rows,'DamageDecision');applied=events(rows,'DamageApplied')
+    decisions=events(rows,'DamageDecision');applied=damage_results(rows)
     invalid=mode in ('Disable','Destroy')
     count(decisions,0 if invalid else 1,'damage policy evaluation')
     count(applied,1 if mode=='Allow' else 0,'permitted damage application')
@@ -399,8 +482,8 @@ def check_asset_smoke(rows):
         raise MissingEvidence('serialized Buff/Trigger graph was not observed')
     count(events(rows,'TriggerConsumed'),1,'serialized Trigger->Dummy->Buff')
     paid=[r for r in events(rows,'ConsumptionChanged') if r['phase']=='committed'];count(paid,2,'serialized consuming and nested Switch receipts')
-    count(events(rows,'DamageApplied'),1,'serialized DR with real Normal damage')
-    damage=events(rows,'DamageApplied')[0];require(value(damage,'hpBefore')==1000 and value(damage,'hpAfter')==920,'asset-backed DR actual HP')
+    count(damage_results(rows),1,'serialized DR with real Normal damage')
+    damage=damage_results(rows)[0];require(value(damage,'hpBefore')==1000 and value(damage,'hpAfter')==920,'asset-backed DR actual HP')
     count(events(rows,'EffectStarted'),1,'actual serialized Projectile prefab instance')
     # The real serialized asset uses TowardsCursor (Position), not an Entity Target.
     # Hitting the opposing entity is EnemyHit; TargetHit belongs to the Entity-target fixture.
@@ -495,7 +578,7 @@ def check_compound_cycles(rows, cycles=30, death_cycles=(10, 20)):
             links = [r for r in events(part, 'ChainRequested') if r['links']['causedByEffectId'] == effect['links']['effectId']]
             count(links, 1, 'one CC chain per physical hit')
             count([r for r in events(part, 'StackRequested') if r['links']['commandId'] == links[0]['links']['commandId']], 1, 'physical hit reaches Stack queue')
-        damage_rows = events(part, 'DamageApplied'); count(damage_rows, 3 if i in death_cycles else 2, 'damage ledger per cycle')
+        damage_rows = damage_results(part); count(damage_rows, 3 if i in death_cycles else 2, 'damage ledger per cycle')
         hp = 10000-83*generation_cycle
         require([(value(r, 'hpBefore'), value(r, 'hpAfter')) for r in damage_rows[:2]] == [(hp,hp-3),(hp-3,hp-83)], 'independent Fixed3 + Normal80 HP ledger')
         if i in death_cycles:
@@ -514,7 +597,7 @@ def check_gameplay_session(rows):
     commits = events(rows, 'CastCommitted'); count(commits, 2, 'Player paid cast and live exit Pending')
     require(all(value(r, 'manaBefore') == 100 and value(r, 'manaAfter') == 90 for r in commits), 'fresh session resource oracle')
     count(events(rows, 'CastRejected'), 1, 'empty slot rejection')
-    damage_rows = events(rows, 'DamageApplied'); count(damage_rows, 1, 'representative actual DR damage')
+    damage_rows = damage_results(rows); count(damage_rows, 1, 'representative actual DR damage')
     require(value(damage_rows[0], 'hpBefore') == 1000 and value(damage_rows[0], 'hpAfter') == 920, 'session DR damage oracle')
     consumed = events(rows, 'TriggerConsumed'); count(consumed, 1, 'representative Trigger consumption')
     require(value(consumed[0], 'payload') == value(consumed[0], 'amount') == 3, 'session trigger capture')
@@ -536,7 +619,7 @@ def check_gameplay_session(rows):
     require(value(final,'hp') == 920 and value(final,'mana') == 90 and not value(final,'canMove') and abs(value(final,'dr')-.8)<1e-12, 'live state retained until actual Play exit')
 
 
-PROFILES = {'T02.Spatial10': spatial, 'T04.BuffTotals20': buff, 'T05.DamageMatrix': damage,
+PROFILES = {'Damage.Batch':check_damage_batch, 'T02.Spatial10': spatial, 'T04.BuffTotals20': buff, 'T05.DamageMatrix': damage,
             'T06.CCOwnership20': cc, 'T07.Trigger20': trigger,
             'T08.TriggerRetry300': lambda rows: trigger(rows, True), 'T09.Variable120': variable,
             'T01.Requests': requests, 'T01.Inputs': lambda rows: requests(rows, True),
@@ -555,6 +638,85 @@ for _mode in ('Hit','Miss','TargetDestroy','CasterCC'):
     PROFILES['V2.Chains.'+_mode]=lambda rows,mode=_mode:check_effect_chains(rows,mode)
 
 
+def check_window(rows):
+    queued = events(rows, 'DamageQueued')
+    applied = events(rows, 'DamageBatchApplied')
+    count(queued, 2, 'lethal requests')
+    count(applied, 2, 'two lethal targets')
+    require(len({value(r, 'statsId') for r in applied}) == 2 and
+            all(int(r['tick']) == 301 and value(r, 'hpAfter') == 0 for r in applied), '301 deaths')
+    committed = events(rows, 'CastCommitted')
+    count(committed, 1, 'single accepted cast')
+    cast = committed[0]
+    require(int(cast['tick']) == 300 and int(value(cast, 'dueTick')) == 301 and
+            value(cast, 'manaAfter') == 90 and int(queued[-1]['seq']) < int(cast['seq']), 'cast after lethal receipt')
+    for name in ('CommitTransition', 'CastRejected'):
+        matches = events(rows, name)
+        count(matches, 1, name)
+        r = matches[0]
+        require(int(r['tick']) == 301 and r['reason'] == 'CasterDead' and
+                int(applied[-1]['seq']) < int(r['seq']), '301 cancellation and rejection after both batches')
+    require(not events(rows, 'ExecutionStarted'), 'dead caster dispatched')
+    require(max((int(r['tick']) for r in events(rows, 'AIChoice')), default=-1) == 300,
+            'AI acts at 300 and stops before 301')
+
+
+def check_stress(rows):
+    count(events(rows, 'DamageQueued'), 6144, 'queued hits')
+    applied = events(rows, 'DamageBatchApplied')
+    count(applied, 96, 'three rounds')
+    targets = {value(r, 'statsId') for r in applied}
+    count(targets, 32, 'distinct targets')
+    for tick in range(1, 4):
+        batch = [r for r in applied if int(r['tick']) == tick]
+        require({value(r, 'statsId') for r in batch} == targets and
+                all(value(r, 'count') == 64 and value(r, 'hpAfter') == 10000-64*tick for r in batch),
+                'target totals per round')
+
+
+PROFILES.update({'Damage.Window': check_window, 'Damage.Stress': check_stress})
+
+
+def check_bodies(rows):
+    applied = events(rows, 'DamageBatchApplied')
+    count(applied, 2, 'player and summon')
+    require(len({value(r, 'statsId') for r in applied}) == 2 and
+            len({int(r['tick']) for r in applied}) == 1 and
+            all(value(r, 'hpBefore') == 1000 and value(r, 'hpAfter') == 0 for r in applied),
+            'same-tick player and summon death')
+
+
+def check_flight(rows):
+    applied = events(rows, 'DamageBatchApplied')
+    count(applied, 2, 'source and target')
+    end = events(rows, 'EffectEnded')
+    count(end, 1, 'projectile end')
+    a, b = applied
+    require(value(a, 'statsId') != value(b, 'statsId') and value(a, 'hpAfter') == 0 and
+            value(b, 'hpAfter') == 900 and end[0]['reason'] == 'TargetHit' and
+            int(a['tick']) < int(end[0]['tick']) < int(value(b, 'receivedTick')),
+            'projectile impact after source death, then child receipt')
+
+
+def check_overlap(rows):
+    applied = events(rows, 'DamageBatchApplied')
+    count(applied, 1, 'area and direct share one application')
+    r = applied[0]
+    hits = events(rows, 'EffectHit')
+    count(hits, 2, 'area query and its damage child')
+    parent, child = hits
+    require(value(parent, 'result') == 'Accepted' and child['reason'] == 'Allowed' and
+            parent['links']['effectId'] == child['links']['causedByEffectId'] and
+            parent['links']['targetId'] == child['links']['targetId'] and
+            int(parent['tick']) + 1 == int(child['tick']) == int(value(r, 'receivedTick')),
+            'accepted area triggers damage on the same target next tick')
+    require(value(r, 'count') == 2 and int(value(r, 'total')) == 140 and
+            value(r, 'hpBefore') == 1000 and value(r, 'hpAfter') == 860, 'combined loss')
+
+
+PROFILES.update({'Damage.Bodies': check_bodies, 'Damage.Flight': check_flight, 'Damage.Overlap': check_overlap})
+
+
 def evaluate(domain, trace_path):
     result = {'caseId': domain.get('caseId'), 'runId': domain.get('runId'), 'outcome': 'Inconclusive',
               'process': 'Inconclusive', 'errors': [], 'cleanupErrors': domain.get('cleanupErrors', []),
@@ -567,7 +729,9 @@ def evaluate(domain, trace_path):
     try:
         rows = [json.loads(line) for line in Path(trace_path).read_text(encoding='utf-8-sig').splitlines()]
         healthy(rows)
-        PROFILES[domain['caseId']](scope(rows, domain))
+        scenario = scope(rows, domain)
+        validate_damage_batches(scenario)
+        PROFILES[domain['caseId']](scenario)
         result['process'] = 'Pass'
     except AssertionError as error:
         result['process'] = 'Fail'; result['errors'].append(str(error))

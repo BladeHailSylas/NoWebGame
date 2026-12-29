@@ -150,6 +150,7 @@ namespace NoWebGame.Entities.Player
 
         private void OnDisable()
         {
+            _statsBridge?.InvalidateDamage();
             GameplayTraceHooks.Entity(this,"disabled");
             _attacker?.Suspend("OwnerDisabled");
             if (_controls != null)
@@ -182,6 +183,7 @@ namespace NoWebGame.Entities.Player
         private void TickHandler(long tick)
         {
             _stackManager.Tick(tick);
+            if (_statsBridge.IsDead) return;
             _actBridge.Tick(tick);
             _statsBridge.Tick(tick);
             if (tick % 60 is 0)

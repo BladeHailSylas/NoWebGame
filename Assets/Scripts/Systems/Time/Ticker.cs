@@ -49,7 +49,7 @@ namespace NoWebGame.Systems.Time
             {
                 TickCount = checked(TickCount + 1);
                 // OnTick에 구독하면 예약 콜백보다 늦게 실행될 수 있습니다.
-                DamageBatches.BeginTick(TickCount);
+                DamageBatches.ProcessTick(TickCount);
                 OnTick?.Invoke(TickCount);
             }
             finally { _stepping = false; }

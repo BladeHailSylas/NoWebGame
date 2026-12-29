@@ -151,11 +151,13 @@ namespace ExitLab
         private static void DamageReduction()
         {
             // 최종 잔여 피해 배율을 검사합니다. 20% DR은 감소율 0.2가 아닌 배율 0.8입니다.
-            var stats = new StatsContainer(new BaseStatsContainer(1000, 0, 100, 0, 100, 0, 100));
+            var clock = new NoWebGame.Systems.Time.Ticker();
+            var stats = new StatsContainer(new BaseStatsContainer(1000, 0, 100, 0, 100, 0, 100), clock);
             void Hit(int expected, DamageType type = DamageType.Normal)
             {
                 stats.ResetToBase();
                 stats.ReduceStat(ReduceType.Health, new DamageData(type, 100, 100));
+                clock.Step();
                 Check(stats.Health == 1000 - expected, "DR actual damage " + type + " = " + expected);
             }
             Check(Near(stats.TotalDamageReduction(), 1), "DR absent leaves full damage"); Hit(100);

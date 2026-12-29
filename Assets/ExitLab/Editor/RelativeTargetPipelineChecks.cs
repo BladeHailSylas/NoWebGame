@@ -450,10 +450,15 @@ namespace ExitLab
             using var f = new Fixture();
             var victim = f.Actor("You", 0); var caster = f.Actor("Foe", 2);
             var context = new Context(victim, victim.gameObject, victim.transform, null, null, null, null);
+            context.RegisterScheduler(GameTime.DelayScheduler);
             var stats = new StatsBridge(context, new BaseStatsContainer(10000, 0, 0, 0, 100, 0, 0));
             var storage = new VariableStorage(); var stack = new StackManager(context, storage);
             var filter = new InteractionFilter(victim, stats, stack);
-            void Damage(Transform source) => filter.FilterDamage(new DamageData(DamageType.Fixed, 100, 100, attacker: source));
+            void Damage(Transform source)
+            {
+                filter.FilterDamage(new DamageData(DamageType.Fixed, 100, 100, attacker: source));
+                GameTime.Ticker.Step();
+            }
             Damage(caster.transform); Check(stats.Stats.Health == 10000, "Enemy receiver permission required");
             foreach (var name in new[] { "AllowEnemyDamage", "AllowNeutralDamage", "AllowOwnerDamage" })
             {

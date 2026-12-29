@@ -54,6 +54,46 @@ namespace ExitLab
             };
         }
 
+        public static void RunApplication()
+        {
+            if (!Application.isBatchMode || !File.Exists("TargetMaskMigrationTestCopy.marker"))
+                throw new InvalidOperationException("Validation copy only");
+            var e = new V1CheckEvidence("Damage.Batch");
+            try
+            {
+                DamageBatchChecks.VerifyApplication((passed, label) => e.Check(passed, label));
+                e.completed = true;
+            }
+            catch (Exception error) { e.Fail(error); }
+            finally { e.Finish(); }
+            e.RequireDomainSuccess();
+        }
+
+        public static void RunStress()
+        {
+            if (!Application.isBatchMode || !File.Exists("TargetMaskMigrationTestCopy.marker"))
+                throw new InvalidOperationException("Validation copy only");
+            var rows=new System.Collections.Generic.List<string>{"trace,round,step_ms,thread_counter_delta,mono_used_delta,hp_sum"};
+            if(NoWebGame.Diagnostics.Runtime.GameplayTrace.TraceRecorder.Current!=null)
+                throw new InvalidOperationException("Recorder already active");
+            var off=DamageBatchChecks.Stress("off",rows);
+            var e=new V1CheckEvidence("Damage.Stress");
+            try
+            {
+                e.Check(NoWebGame.Diagnostics.Runtime.GameplayTrace.TraceRecorder.Current!=null,"trace started");
+                var on=DamageBatchChecks.Stress("on",rows);
+                e.Check(off==on && on==32*9808,"32 targets x 64 hits x 3 ticks, drained and identical");
+                e.completed=true;
+            }
+            catch(Exception error){e.Fail(error);}
+            finally
+            {
+                File.WriteAllLines(Path.Combine(File.ReadAllText("g1-output-path.txt").Trim(),"stress.csv"),rows);
+                e.Finish();
+            }
+            e.RequireDomainSuccess();
+        }
+
         public static void RunCalculation() => DamageBatchChecks.Run();
 
         public static void RunPlayMode()
@@ -76,8 +116,13 @@ namespace ExitLab
 
         private static void CheckDamage()
         {
-            var s = new StatsContainer(new BaseStatsContainer(100, 0, 100, 0, 100, 8000, 100));
-            void Hit(DamageData data) => s.ReduceStat(ReduceType.Health, data);
+            var clock = new Ticker();
+            var s = new StatsContainer(new BaseStatsContainer(100, 0, 100, 0, 100, 8000, 100), clock);
+            void Hit(DamageData data)
+            {
+                s.ReduceStat(ReduceType.Health, data);
+                clock.Step();
+            }
             typeof(StatsContainer).GetProperty("SpecialShield").SetValue(s, 1);
             typeof(StatsContainer).GetProperty("Shield").SetValue(s, 1);
             var half = new DamageData(DamageType.Fixed, 1, 50);
@@ -86,7 +131,7 @@ namespace ExitLab
             Hit(half);
             Check(s.Shield == 0 && s.Health == 100, "normal shield follows special shield");
             Hit(new DamageData(DamageType.Normal, 100, 100, 0.5, 1.5));
-            Check(s.Health == 0 && s.IsDead, "armor, penetration and amplitude precede immediate death");
+            Check(s.Health == 0 && s.IsDead, "armor, penetration and amplitude precede next-tick death");
             s.ResetToBase();
             Hit(new DamageData(DamageType.Normal, 1, 100));
             Check(s.Health == 100, "Normal still truncates 0.5");

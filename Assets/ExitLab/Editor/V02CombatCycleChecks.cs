@@ -227,9 +227,13 @@ namespace ExitLab
                 Check(States(Stacks(D))[new StackKey(Trigger,D.name,D.transform)].Amount==2,"Trigger second request retained");
                 At(s+155);D.ApplyStack(new StackKey(Trigger,D.name,D.transform),Tick,1,new StackMetadata(1));Step(1);
                 Check(!States(Stacks(D)).ContainsKey(new StackKey(Trigger,D.name,D.transform))&&Count(Stacks(D),"_metadata")==0,"Trigger consumes full state and payload");
+                Check(Stats(D).Health==10000-83*localCycles,"trigger damage still queued");
+                Step(1);
                 Check(Stats(D).Health==10000-83*localCycles-3,"Fixed self damage exactly three");
                 At(s+170);Check(Math.Abs(Stats(D).TotalDamageReduction()-.8)<1e-12,"DR still active at normal damage");
                 D.TakeDamage(new DamageData(DamageType.Normal,100,100,0,1,P.transform));
+                Check(Stats(D).Health==10000-83*localCycles-3,"normal damage still queued");
+                Step(1);
                 Check(Stats(D).Health==10000-83*(localCycles+1),"Normal100 with DR20 causes exactly80");
                 At(s+181);Check(Stats(D).AttackDamage==100&&Stats(D).TotalDamageReduction()==1&&Cancelled.Calls==0,"Buff due and cancelled execution boundary");
                 At(rechargeDue-1);Check(Stacks(D).Storage.GetVariable(Charge).Amount==1,"Variable before exact recharge due");
@@ -244,6 +248,8 @@ namespace ExitLab
                     Check(Attack(D).IsPending(SkillSlot.Attack)&&Stats(D).Mana==1000-20*localCycles-10,"death setup accepted without CC attack block");
                     var old=D;var manager=Stacks(old);var attacker=Attack(old);
                     int hp=10000-83*localCycles;old.TakeDamage(new DamageData(DamageType.Fixed,hp,100,0,1,P.transform));
+                    Check(!Stats(old).IsDead && attacker.IsPending(SkillSlot.Attack),"lethal request still pending");
+                    Step(1);
                     Check(Stats(old).IsDead&&!attacker.IsPending(SkillSlot.Attack),"lethal damage cancels Pending before explicit Destroy");
                     Mark(cycle,"driverDestroy");Object.Destroy(old.gameObject);
                     // 사용자 승인: 자동 사망→파괴를 주장하지 않고 Driver가 명시적으로 수명을 종료합니다.
