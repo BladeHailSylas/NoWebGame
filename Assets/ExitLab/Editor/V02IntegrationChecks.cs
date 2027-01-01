@@ -34,7 +34,7 @@ namespace ExitLab
 {
     // V2 전용 Batch 경계입니다. 일반 개발 Editor 실행과 범용 시나리오 실행기는 제공하지 않습니다.
     [InitializeOnLoad]
-    public static class V02IntegrationChecks
+    public static partial class V02IntegrationChecks
     {
         const string Key="V02.Integration";
         const string AssetsRoot="Assets/PlayGroundAssets/StackValidation/";
@@ -54,6 +54,8 @@ namespace ExitLab
                 {
                     deadline=EditorApplication.timeSinceStartup+300;
                     sequence=SessionState.GetBool(Key+".smoke",false)?Smoke().GetEnumerator():Main().GetEnumerator();
+                    errors.Clear();
+                    diagnostics.Clear();
                     Application.logMessageReceived+=Log; EditorApplication.update+=Update;
                 }
                 else if(state==PlayModeStateChange.EnteredEditMode && sequence!=null)
@@ -134,6 +136,8 @@ namespace ExitLab
             var damage=new DamageData(DamageType.Fixed,100,100,attacker:source.transform);
             if(mode=="Overlap")
             {
+                // 초기 Variable 공개 전에는 피해가 거부될 수 있다. 두 피해 모두 허용되는 시점부터 검사한다.
+                foreach(var step in WaitForVariable(target,"AllowEnemyDamage"))yield return step;
                 // 1 Tick 수명으로 최초 영역 질의만 실행한다.
                 Physics2D.SyncTransforms();
                 var go=world.Go("Single area");go.transform.position=target.transform.position;
@@ -261,7 +265,12 @@ namespace ExitLab
                     Attack(actor).EnqueueCast(t==300?SkillSlot.Attack:SkillSlot.Skill1);
                 }
             }
-            bool live=false,blocked=false;
+            bool live=false,blocked=false,settled=false;
+            void AtGain(long t)
+            {
+                if(t==301)settled=Stats(actor).IsDead && Stats(bot).IsDead &&
+                    !Attack(actor).IsPending(SkillSlot.Attack) && probe.Calls==0 && !blocked;
+            }
             void After(long t)
             {
                 var s=Stats(actor).Stats;
@@ -284,13 +293,14 @@ namespace ExitLab
             bot.ConfigureTemporaryAI(world.Collector,12345,1);
             // EnemyEntity는 Start에서 등록한다. 그 전에는 After가 실제 행동보다 먼저 호출된다.
             foreach(var step in Until(()=>Get(actor,"_subscribedTicker")!=null && Get(bot,"_subscribedTicker")!=null))yield return step;
+            GainStageChecks.Observe(clock,AtGain,true);
             clock.OnTick+=After;
             try { foreach(var step in ToTick(365))yield return step; }
-            finally { clock.OnTick-=Before; clock.OnTick-=After; }
+            finally { clock.OnTick-=Before; clock.OnTick-=After; GainStageChecks.Observe(clock,AtGain,false); }
             File.WriteAllText(Path.Combine(Output,"window.txt"),
-                $"live={live}, blocked={blocked}, AI={decisions}->{bot.AIDecisionCount}, commands={world.Commands.Count}, dispatch={probe.Calls}, lastAct={Get(Act(actor),"_tick")}, HP={Stats(actor).Stats.Health}, MP={Stats(actor).Stats.Mana}");
+                $"live={live}, blocked={blocked}, settled={settled}, AI={decisions}->{bot.AIDecisionCount}, commands={world.Commands.Count}, dispatch={probe.Calls}, lastAct={Get(Act(actor),"_tick")}, HP={Stats(actor).Stats.Health}, MP={Stats(actor).Stats.Mana}");
             Check(live,"300 lethal receipt permits cast cost, movement Tick and AI decision");
-            Check(blocked,"301 dead before action, pending cancelled, no new cast or AI");
+            Check(blocked && settled,"301 gain boundary after cancellation, dead before action, pending cancelled, no new cast or AI");
             Check(probe.Calls==0 && Stats(actor).Stats.Health==0 && (long)Get(Act(actor),"_tick")==300
                 && Stats(actor).Stats.Mana==90 && world.Commands.Count==1,"no dispatch, regeneration, refund or later movement Tick");
             foreach(var step in End())yield return step;
@@ -301,7 +311,11 @@ namespace ExitLab
         public static void Run()
         {
             Guard();EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-            SessionState.SetBool(Key+".smoke",false);SessionState.SetBool(Key,true);EditorApplication.EnterPlaymode();
+            SessionState.SetBool(Key+".smoke",false);SessionState.SetBool(Key,true);
+            // 재시도에서만 시작 시 예약된 Editor 작업에 먼저 실행 기회를 준다.
+            if(System.Environment.GetEnvironmentVariable("EXITLAB_VALIDATION_RETRY")=="1")
+                EditorApplication.delayCall+=()=> { EditorApplication.delayCall+=()=>EditorApplication.EnterPlaymode(); };
+            else EditorApplication.EnterPlaymode();
         }
         public static void RunSmoke()
         {
@@ -329,7 +343,41 @@ namespace ExitLab
             Directory.CreateDirectory(Output);File.WriteAllText(Path.Combine(Output,"smoke-scene.txt"),path);
             SessionState.SetBool(Key+".smoke",true);SessionState.SetBool(Key,true);EditorApplication.EnterPlaymode();
         }
-        static void Log(string text,string stack,LogType type){if(type is LogType.Error or LogType.Exception or LogType.Assert)errors.Add(text);}
+        [Serializable] sealed class Diagnostic { public string category, type, message, stack; }
+        static readonly List<Diagnostic> diagnostics=new();
+
+        // 같은 예외도 게임 코드에서 발생할 수 있으므로 Editor 내부 호출 경로까지 확인한다.
+        static bool IsSearchStartup(string text,string stack,LogType type)
+        {
+            if(type!=LogType.Exception || string.IsNullOrEmpty(stack) ||
+               !(text.StartsWith("ArgumentOutOfRangeException:") ||
+                 text.StartsWith("System.ArgumentOutOfRangeException:")))return false;
+            bool database=false, startup=false, delayed=false;
+            foreach(string raw in stack.Split('\n'))
+            {
+                string frame=raw.Trim();
+                if(frame.Length==0)continue;
+                if(frame.StartsWith("at "))frame=frame.Substring(3);
+                if(frame.Contains("Assets/") || frame.Contains(@"Assets\") ||
+                   !(frame.StartsWith("System.") || frame.StartsWith("UnityEditor.Search.") ||
+                     frame.StartsWith("UnityEditor.EditorApplication.Internal_CallDelayFunctions") || frame.StartsWith("UnityEditor.EditorApplication:Internal_CallDelayFunctions")))return false;
+                database |= frame.Contains("SearchDatabase.GetDefaultSearchDatabase") ||
+                            frame.Contains("SearchDatabase:GetDefaultSearchDatabase");
+                startup |= database && (frame.Contains("SearchInit.IndexationOnStartup") ||
+                                        frame.Contains("SearchInit:IndexationOnStartup"));
+                delayed |= startup && frame.Contains("Internal_CallDelayFunctions");
+            }
+            return delayed;
+        }
+
+        static void Log(string text,string stack,LogType type)
+        {
+            if(type is not (LogType.Error or LogType.Exception or LogType.Assert))return;
+            bool environment=IsSearchStartup(text,stack,type);
+            diagnostics.Add(new Diagnostic { category=environment?"EditorSearchStartup":"RuntimeOrUnknown",
+                type=type.ToString(), message=text, stack=stack });
+            if(!environment)errors.Add(text);
+        }
         static void Update()
         {
             try
@@ -363,13 +411,13 @@ namespace ExitLab
                     if(evidence.outcomeVerdict=="Fail")exit=1;
                     else if(evidence.cleanupErrors.Count!=0){exit=2;status="CleanupFailed";}
                 }
-                File.WriteAllText(Path.Combine(Output,"v2-driver-result.json"),JsonUtility.ToJson(new DriverResult {completed=exit==0,status=status,stage=SessionState.GetString(Key+".stage",""),error=error?.ToString(),errors=errors.ToArray()},true));
+                File.WriteAllText(Path.Combine(Output,"v2-driver-result.json"),JsonUtility.ToJson(new DriverResult {completed=exit==0,status=status,stage=SessionState.GetString(Key+".stage",""),error=error?.ToString(),errors=errors.ToArray(),diagnostics=diagnostics.ToArray()},true));
             }
             catch(Exception output){Debug.LogError(output);exit=1;}
             finally{SessionState.SetBool(Key,false);SessionState.SetBool(Key+".timeoutProbe",false);sequence=null;world=null;evidence=null;TraceRecorder.Stop();}
             EditorApplication.Exit(exit);
         }
-        [Serializable] sealed class DriverResult {public bool completed;public string status,stage,error;public string[] errors;}
+        [Serializable] sealed class DriverResult {public bool completed;public string status,stage,error;public string[] errors; public Diagnostic[] diagnostics;}
         static object Get(object obj,string field)=>obj.GetType().GetField(field,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(obj);
         static void Set(object obj,string field,object value)=>obj.GetType().GetField(field,BindingFlags.Instance|BindingFlags.NonPublic).SetValue(obj,value);
         static StackManager Stacks(EnemyEntity e)=>(StackManager)Get(e,"_stackManager");
@@ -380,17 +428,28 @@ namespace ExitLab
         static int Count(object o,string field)=>((ICollection)Get(o,field)).Count;
         static void Begin(string id){SessionState.SetString(Key+".stage",id);evidence=new V1CheckEvidence(id);}
         static void Check(bool ok,string label,object expected=null,object actual=null)=>evidence.Check(ok,label,expected,actual);
-        static IEnumerable<object> Until(Func<bool> ready,int ticks=90,bool useGameClock=true)
+        // StackManager 생성과 초기 Variable 공개는 서로 다른 시점일 수 있다.
+        // InteractionFilter와 같은 조회를 사용하며 검사에서 Variable을 직접 지급하지 않는다.
+        static IEnumerable<object> WaitForVariable(EnemyEntity actor,string variableName,int ticks=90)
+        {
+            if(!actor)throw new ArgumentNullException(nameof(actor));
+            if(string.IsNullOrWhiteSpace(variableName))throw new ArgumentException("Variable name required",nameof(variableName));
+            return Until(()=>actor && Stacks(actor)?.Storage?.HasNameOf(variableName)==true,
+                ticks,condition:$"{actor.name}.{variableName} active");
+        }
+
+        static IEnumerable<object> Until(Func<bool> ready,int ticks=90,bool useGameClock=true,string condition=null)
         {
             long end=useGameClock?Tick+ticks:0;double realEnd=EditorApplication.timeSinceStartup+20;
             while(!ready())
             {
-                if((useGameClock&&Tick>end)||EditorApplication.timeSinceStartup>realEnd)throw new TimeoutException("condition timeout at "+SessionState.GetString(Key+".stage",""));
+                if((useGameClock&&Tick>end)||EditorApplication.timeSinceStartup>realEnd)
+                    throw new TimeoutException((condition??"condition")+" timeout at "+SessionState.GetString(Key+".stage",""));
                 yield return null;
             }
         }
         static IEnumerable<object> ToTick(long target){while(Tick<target)yield return null;}
-        static IEnumerable<object> End()
+        static IEnumerable<object> DisposeWorld()
         {
             if(world!=null)
             {
@@ -402,6 +461,10 @@ namespace ExitLab
                 Check(world.Objects.All(x=>!x)&&world.Definitions.All(x=>!x),"owned Unity objects naturally destroyed before evidence completion");
                 world=null;yield return null;
             }
+        }
+        static IEnumerable<object> End()
+        {
+            foreach(var step in DisposeWorld())yield return step;
             Check(errors.Count==0,"no unexpected runtime error",0,errors.Count);
             evidence.completed=true;evidence.Finish();evidence.RequireDomainSuccess();evidence=null;
         }
@@ -464,11 +527,23 @@ namespace ExitLab
         }
         static IEnumerable<object> Main()
         {
+            var batch=SessionState.GetString(Key+".batch","");
+            if(batch!="")
+            {
+                // 계획 안에서 기존 Main()을 다시 호출할 때 중첩 실행을 방지한다.
+                SessionState.EraseString(Key+".batch");
+                foreach(var step in RunPlan(batch))yield return step;
+                yield break;
+            }
             var extra=SessionState.GetString(Key+".extra","");
             if(extra!="")
             {
                 SessionState.EraseString(Key+".extra");
-                foreach(var step in Extra(extra))yield return step;
+                var scenario = extra == "GainReceivers" ? GainReceivers() :
+                    extra == "GainRestart" ? GainRestart() : extra == "GainOrder" ? GainOrder() : extra == "GainPaths" ? GainPaths() :
+                    extra == "GainBoosts" ? GainBoosts() : extra == "GainBuffLifetime" ? GainBuffLifetime() :
+                    extra == "GainFlow" ? GainFlow() : extra == "GainDelivery" ? GainDelivery() : Extra(extra);
+                foreach(var step in scenario)yield return step;
                 yield break;
             }
             if(SessionState.GetBool(Key+".window",false))

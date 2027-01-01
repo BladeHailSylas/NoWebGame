@@ -242,7 +242,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
             if (after == 0) { RemoveStackCore(key); return; }
             var hadState = _stackStorage.ContainsKey(key);
             _buffContributions.TryGetValue(key, out var contribution);
-            var change = _context.Stats.PrepareBuffChange(contribution, definition.Type, definition.Value, after);
+            var change = _context.Stats.PrepareBuffChange(contribution, definition.Type, definition.SignedValue, after);
             var replacement = _scheduler.Start(tick, durationOverride != 0 ? durationOverride : definition.duration);
             try
             {

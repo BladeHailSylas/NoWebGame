@@ -94,6 +94,13 @@ namespace ExitLab
             e.RequireDomainSuccess();
         }
 
+        public static void RunGain()
+        {
+            if (!Application.isBatchMode || !File.Exists("TargetMaskMigrationTestCopy.marker"))
+                throw new InvalidOperationException("Validation copy only");
+            GainStageChecks.Run();
+        }
+
         public static void RunCalculation() => DamageBatchChecks.Run();
 
         public static void RunPlayMode()

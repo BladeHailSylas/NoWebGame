@@ -51,6 +51,7 @@ namespace NoWebGame.Combat.Stats
         public StatsContainer(BaseStatsContainer baseCon, NoWebGame.Systems.Time.Ticker clock = null)
         {
             _standalone = clock?.DamageBatches;
+            _standaloneGains = clock?.Gains;
             BaseHealth = baseCon.BaseHp;
             BaseHealthRegen = baseCon.BaseHpGen;
             BaseMana = baseCon.BaseMana;
@@ -64,6 +65,7 @@ namespace NoWebGame.Combat.Stats
 
         public void ResetToBase()
         {
+            InvalidateGains();
             Batches?.Discard(this, "Reset");
             var previousHp=Health; var previousMana=Mana; var previousArmor=Armor; var previousAttack=AttackDamage;
             // 활성 Stack의 기여를 보존합니다. 범위 검증도 상태를 바꾸기 전에 끝냅니다.
@@ -298,6 +300,11 @@ namespace NoWebGame.Combat.Stats
                     self.Speed += delta; // 감속은 감소 방향
                 },
             };
+#if UNITY_EDITOR
+            // 직접 Buff 경로는 격리된 배치 검사에서만 열어 둔다.
+            if (Application.isBatchMode && System.IO.File.Exists("TargetMaskMigrationTestCopy.marker"))
+                RegisterGainTestBuffers();
+#endif
         }
     }
 

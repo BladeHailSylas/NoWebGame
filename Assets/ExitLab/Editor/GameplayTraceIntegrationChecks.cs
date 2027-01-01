@@ -19,6 +19,7 @@ using NoWebGame.Combat.Stacks.Runtime;
 using NoWebGame.Combat.Stacks.Definitions;
 using NoWebGame.Combat.Mechanisms;
 using NoWebGame.Combat.Targeting;
+using NoWebGame.Entities.Relations;
 using NoWebGame.Diagnostics.Runtime;
 using NoWebGame.Diagnostics.Runtime.GameplayTrace;
 using NoWebGame.Systems.Time;
@@ -111,6 +112,20 @@ namespace ExitLab
             TraceRecorder.Stop();var options=new TraceOptions{DirectoryPath=Path.Combine(Output,name),SourceLabel="G5_"+name};
             TraceRecorder.Start(options);return TraceRecorder.Current;
         }
+        // StackTriggerExecutor는 시전 명령의 대상 탐색을 거치지 않는다.
+        // 이 검사에서만 스택 적용자를 자기 피해의 대상으로 명시한다.
+        private sealed class SelfTriggerDamage : DamageMechanism
+        {
+            protected override void ExecuteCore(CastContext ctx)
+            {
+                var self = TargetPolicy.EntityOf(ctx.Caster);
+                if (!self || ctx.Mode != TargetMode.TowardsSelf)
+                    throw new InvalidOperationException("G5 self trigger requires a live caster and TowardsSelf");
+                base.ExecuteCore(new CastContext(ctx.Mech,ctx.Caster,SkillTarget.ForEntity(self),ctx.Damage,
+                    ctx.Var,ctx.Mode,ctx.Exit,ctx.OriginCastPosition,ctx.Trace,ctx.Source,ctx.SwitchSelection));
+            }
+        }
+
         private sealed class Battle:IDisposable
         {
             internal readonly Ticker Clock=new();internal readonly DelayScheduler Scheduler=new();
@@ -125,7 +140,9 @@ namespace ExitLab
                 CC=Def<CCDefinition>();CC.Type=EffectType.Stunned;CC.duration=10;
                 Variable=Def<VariableDefinition>();Variable.duration=ushort.MaxValue;Variable.isPeriodic=true;Variable.periodTick=30;
                 Trigger=Def<TriggerableDefinition>();Trigger.duration=180;Trigger.threshold=3;
-                Trigger.effect=new MechanismData{mechanism=new DamageMechanism{damageValue=damageValue},mode=TargetMode.TowardsSelf};
+                var triggerDamage=new SelfTriggerDamage{damageValue=damageValue};
+                triggerDamage.ConfigureRelativeTargets(TargetRelationMask.Self);
+                Trigger.effect=new MechanismData{mechanism=triggerDamage,mode=TargetMode.TowardsSelf};
                 for(var i=0;i<Actors.Length;i++)
                 {
                     var actor=Go(new[]{"Player","DummyAlly","CasterEnemy1","CasterEnemy2","DummyEnemy"}[i]).AddComponent<GameplayTraceLoadEntity>();Actors[i]=actor;
@@ -134,6 +151,7 @@ namespace ExitLab
                     var storage=new VariableStorage();ctx.RegisterVariableStorage(storage);var stacks=new StackManager(ctx,storage);ctx.RegisterStackManager(stacks);
                     var skill=Def<NoWebGame.Combat.Definitions.SkillData>();skill.ManaCost=1;
                     var damage=new DamageMechanism{damageValue=damageValue};JsonUtility.FromJsonOverwrite("{\"delayTicks\":2,\"cooldownTicks\":10}",damage);
+                    damage.ConfigureRelativeTargets(TargetRelationMask.Self);
                     skill.mechanismData=new MechanismData{mechanism=damage,mode=TargetMode.TowardsSelf};
                     var attacker=new Attacker(ctx,actor.transform,new Dictionary<SkillSlot,SkillBinding>{{SkillSlot.Attack,new SkillBinding{skillData=skill}}},Collector);ctx.RegisterAttacker(attacker);
                     ctx.RegisterAct(new ActBridge(null,attacker));stacks.ApplyStack(new StackKey(Variable,"init"),3,0);
@@ -141,6 +159,19 @@ namespace ExitLab
             }
             private GameObject Go(string name){var go=new GameObject(name);Owned.Add(go);return go;}
             private T Def<T>()where T:ScriptableObject {var d=ScriptableObject.CreateInstance<T>();Owned.Add(d);if(d is StackDefinition s){s.maxStacks=3;s.duration=90;}return d;}
+            internal void CheckSelfTrigger()
+            {
+                // 132 Tick 스냅샷만으로는 threshold 3에 도달하지 않으므로 별도로 확인한다.
+                var actor=Actors[1];
+                var stats=actor.Context.Stats.Stats;
+                int hp=stats.Health, hits=actor.Hits;
+                actor.Context.StackManager.ApplyStack(new StackKey(Trigger,"self-probe",actor.transform),
+                    Trigger.threshold,Clock.TickCount,metadata:new StackMetadata(20));
+                Check(actor.Hits==hits+1 && stats.Health==hp,"self trigger delivers exactly one deferred hit");
+                Clock.Step();
+                Check(stats.Health==hp-20 && Actors.Where(x=>x!=actor).All(x=>x.Hits==0),
+                    "self trigger applies to the stack applier only");
+            }
             internal void Step()
             {
                 Clock.Step();var tick=Clock.TickCount;
@@ -188,6 +219,7 @@ namespace ExitLab
             using(var battle=new Battle(100))
             {
                 for(var i=0;i<132;i++)battle.Step();var before=battle.Signature();
+                Check(battle.Actors.All(x=>x.Hits>0),"all five self attacks reach their receivers");
                 Check(battle.Actors.Any(x=>x.Context.Stats.Stats.Health<1000000),"snapshot scenario includes actual nonzero damage");
                 var targets=battle.Actors.Cast<NoWebGame.Entities.Core.Entity>().ToArray();
                 GameplayTraceSnapshot.Capture("ScenarioStarted","T04","1",targets);
@@ -207,8 +239,9 @@ namespace ExitLab
         private static void SnapshotBoundaries()
         {
             var session=Start("snapshot-bounds");
-            using(var battle=new Battle())
+            using(var battle=new Battle(100))
             {
+                battle.CheckSelfTrigger();
                 var unknown=new GameObject("unsupported").AddComponent<TemporaryAITarget>();
                 GameplayTraceSnapshot.Capture("ScenarioSnapshot","T13","unsupported",new NoWebGame.Entities.Core.Entity[]{unknown});Object.DestroyImmediate(unknown.gameObject);
                 var targets=Enumerable.Repeat<NoWebGame.Entities.Core.Entity>(battle.Actors[0],33).ToArray();

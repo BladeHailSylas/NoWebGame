@@ -52,7 +52,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
             {
                 foreach (var key in _public.Keys)
                 {
-                    Debug.Log($"{key.def.displayName}이 공개되었습니다.");
+                    //Debug.Log($"{key.def.displayName}이 공개되었습니다.");
                 }
                 return;
             }
@@ -60,10 +60,10 @@ namespace NoWebGame.Combat.Stacks.Runtime
             {
                 if (!_public.ContainsKey(key))
                 {
-                    Debug.Log($"{key.def.displayName}이 존재하지만 숨겨졌습니다.");
+                    //Debug.Log($"{key.def.displayName}이 존재하지만 숨겨졌습니다.");
                     continue;
                 }
-                Debug.Log($"공개된 {key.def.displayName}이 존재합니다.");
+                //Debug.Log($"공개된 {key.def.displayName}이 존재합니다.");
             }
             
         }

@@ -38,7 +38,17 @@ namespace NoWebGame.Combat.Stats
 
         internal DamageBatchProcessor Batches => _context.DamageBatches;
         internal bool Active => _context.Owner && _context.Owner.isActiveAndEnabled;
-        internal void InvalidateDamage() => Batches?.Discard(Stats, "OwnerDisabled");
+        internal Interaction.InteractionFilter GainPolicy { get; set; }
+        internal GainReason CheckGain(in GainData data) => GainPolicy?.CheckGain(data) ?? GainReason.Unsupported;
+        internal GainReceipt RequestGain(GainData data, GainReason reason) =>
+            Gains?.Enqueue(Stats, data, reason) ?? GainEvents.Reject(data, GainReason.WrongClock, Stats?.TraceOwner);
+
+        internal GainBatchProcessor Gains => _context.Gains;
+        internal void InvalidatePendingStats()
+        {
+            Stats.InvalidateGains();
+            Batches?.Discard(Stats, "OwnerDisabled");
+        }
 
         internal void ExcludeDeadTarget()
         {
@@ -99,7 +109,7 @@ namespace NoWebGame.Combat.Stats
 
         // Stack 전용 경로는 성공/복구 가능한 기여 기록을 그대로 전달합니다.
         internal StatsContainer.BuffChange PrepareBuffChange(StatsContainer.BuffContribution previous,
-            EffectType type, byte value, int amount) => Stats.PrepareBuffChange(previous, type, value, amount);
+            EffectType type, int value, int amount) => Stats.PrepareBuffChange(previous, type, value, amount);
 
         public void TryRemove(BuffData data)
         {

@@ -45,6 +45,7 @@ namespace ExitLab
                 Check(AttackTrace.Root(go.transform).AttackId != root.AttackId, "independent attacks");
                 Check(effect.Damage().DamageId != effect.Damage().DamageId, "independent damage attempts");
                 var mech = new DamageMechanism();
+                mech.ConfigureRelativeTargets(TargetRelationMask.Self);
                 var a = new SkillCommand(go.transform, TargetMode.TowardsSelf, default, mech, default, trace: first);
                 var b = new SkillCommand(go.transform, TargetMode.TowardsSelf, default, mech, default, trace: child);
                 Check(a.Equals(b) && a.GetHashCode() == b.GetHashCode(), "trace does not change command equality");
@@ -83,8 +84,11 @@ namespace ExitLab
                 clock.Step();
                 Check(bridge.Stats.Health == 900 && lines.Exists(x => x.Contains("damagePolicyRelation=Self") && x.Contains("allowed=True")), "self policy allows once");
                 var request = new ExplicitAttackTarget(null, null, TargetRelationMask.Enemy, () => false);
-                Check(request.Validate(go.transform, mech) == "RequestLifetimeEnded", "lifetime reason priority");
-                var missing = new SkillCommand(null, TargetMode.TowardsEntity, default, mech, default, trace: first);
+                // 수명과 시전자 누락 검사는 유효한 적 대상 정책으로 진행한다.
+                var enemyDamage = new DamageMechanism();
+                enemyDamage.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+                Check(request.Validate(go.transform, enemyDamage) == "RequestLifetimeEnded", "lifetime reason priority");
+                var missing = new SkillCommand(null, TargetMode.TowardsEntity, default, enemyDamage, default, trace: first);
                 new SkillRunner(null).Activate(missing);
                 Check(lines.Exists(x => x.Contains("stage=ExecutionRejected") && x.Contains("MissingCasterOrMechanism")), "runner rejection");
                 // 기존 실제 명중/AI/Chain 회귀 검사를 로그 활성 상태로 수행합니다.

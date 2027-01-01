@@ -1,4 +1,7 @@
 using NoWebGame.Combat.Stacks.Definitions;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Entities.Core;
+using NoWebGame.Entities.Relations;
 using NoWebGame.Moves;
 using NoWebGame.Combat.Stacks.Runtime;
 using NoWebGame.Movement;
@@ -28,7 +31,9 @@ namespace NoWebGame.Systems.Data
 
 	public enum EffectType
 	{
-		Stack = 0, Haste, DamageBoost, ArmorBoost, APBoost, DRBoost, Invisibility, Invincible, Slow, Stunned, Suppressed, Rooted, Tumbled, Damage //Damage는 지속 피해, duration을 0으로 하면 즉시 피해도 가능함
+		Stack = 0, Haste, DamageBoost, ArmorBoost, APBoost, DRBoost, Invisibility, Invincible, Slow, Stunned, Suppressed, Rooted, Tumbled, Damage, //Damage는 지속 피해, duration을 0으로 하면 즉시 피해도 가능함
+        // 기존 직렬화 번호를 유지한다.
+        HealBoost = 14, HealthGainBoost = 15, ShieldBoost = 16, ShieldGainBoost = 17
 	}
 	[UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Systems.Data", "Assembly-CSharp", "EffectState")]
     public class EffectState
@@ -65,9 +70,17 @@ namespace NoWebGame.Systems.Data
 
 	#region ===== Act =====
 
+	public interface IResourceHolder
+	{
+		GainReceipt GainMana(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally);
+	}
+
 	public interface IVulnerable //피해를 받아 죽을 수 있음
 	{
 		void TakeDamage(DamageData data);
+		GainReceipt GainHealth(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally);
+		GainReceipt GainShield(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally);
+		GainReceipt GainSpecialShield(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally);
 		void Die();
 	}
 

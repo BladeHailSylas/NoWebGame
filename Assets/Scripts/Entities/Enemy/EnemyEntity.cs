@@ -32,7 +32,7 @@ namespace NoWebGame.Entities.Enemy
     /// </summary>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Systems.Data", "Assembly-CSharp", "EnemyEntity")]
 [DisallowMultipleComponent]
-    public sealed class EnemyEntity : Entity, ITracedStackReceiver, IEntity, IMovementInputSource
+    public sealed class EnemyEntity : Entity, ITracedStackReceiver, IEntity, IMovementInputSource, IResourceHolder
     {
         public Vector2? MovementInput => _actBridge?.MovementInput;
         [Header("Configuration")]
@@ -111,6 +111,7 @@ namespace NoWebGame.Entities.Enemy
             _context.RegisterSpriteManager(spriteManager);
             _initialized = true;
             _characterVariables = spec.CharacterVariables ?? new List<VariableDefinition>();
+            GainPermissions.Publish(_stackManager, _characterVariables);
             InitStacks();
             OnEnable();
         }
@@ -139,7 +140,7 @@ namespace NoWebGame.Entities.Enemy
 
         private void OnDisable()
         {
-            _statsBridge?.InvalidateDamage();
+            _statsBridge?.InvalidatePendingStats();
             GameplayTraceHooks.Entity(this,"disabled");
             _attacker?.Suspend("OwnerDisabled");
             _actBridge?.ClearMovementInput();
@@ -282,7 +283,7 @@ namespace NoWebGame.Entities.Enemy
         {
             foreach (var stack in _characterVariables)
             {
-                if (!stack) continue;
+                if (!stack || GainPermissions.IsPermission(stack)) continue;
                 Debug.Log($"{name}: Applying stack {stack.name}");
                 ApplyTracedStack(new StackKey(stack),0,1,default,new TraceRequestContext(default,"Initialization"));
             }
@@ -296,6 +297,10 @@ namespace NoWebGame.Entities.Enemy
         {
             spec = newSpec;
         }
+        internal override InteractionFilter GainFilter => _filter;
+        public GainReceipt GainMana(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally) =>
+            ReceiveGain(source, GainResource.Mana, amount, relations);
+
         public void TakeDamage(DamageData damage)
         {
             _filter.FilterDamage(damage);

@@ -13,6 +13,7 @@ namespace NoWebGame.Systems.Time
         public long TickCount { get; private set; }
 
         internal DamageBatchProcessor DamageBatches { get; }
+        internal GainBatchProcessor Gains { get; }
         private bool _stepping;
 
         // 수동 Step과 TickerRunner가 같은 경계를 거칩니다.
@@ -21,6 +22,7 @@ namespace NoWebGame.Systems.Time
         internal Ticker(DamageBatchProcessor batches)
         {
             DamageBatches = batches ?? throw new ArgumentNullException(nameof(batches));
+            Gains = new GainBatchProcessor(this);
             Instance ??= this;
         }
 
@@ -43,13 +45,27 @@ namespace NoWebGame.Systems.Time
         {
             // 시전 콜백의 중첩 호출은 현재 명령을 실패시키거나 다음 Tick을 미리 열지 않습니다.
             if (_stepping) return;
-            if (DamageBatches.IsReleased) throw new ObjectDisposedException(nameof(Ticker));
+            if (Gains.Released || DamageBatches.IsReleased) throw new ObjectDisposedException(nameof(Ticker));
             _stepping = true;
             try
             {
                 TickCount = checked(TickCount + 1);
                 // OnTick에 구독하면 예약 콜백보다 늦게 실행될 수 있습니다.
-                DamageBatches.ProcessTick(TickCount);
+                Gains.Freeze();
+                try
+                {
+                    DamageBatches.ProcessTick(TickCount);
+                    // Died에서 세션을 종료했다면 더 이상 이 시계의 처리를 진행하지 않는다.
+                    if (DamageBatches.IsReleased || Gains.Released) { Gains.Release(); return; }
+                    Gains.Resolve();
+                    if (Gains.Released) return;
+                }
+                catch
+                {
+                    Gains.Release();
+                    DamageBatches.Release();
+                    throw;
+                }
                 OnTick?.Invoke(TickCount);
             }
             finally { _stepping = false; }
