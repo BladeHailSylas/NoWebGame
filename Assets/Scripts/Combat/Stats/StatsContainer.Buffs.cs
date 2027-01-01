@@ -15,8 +15,9 @@ namespace NoWebGame.Combat.Stats
             internal readonly int Attack, Armor, Speed;
             internal readonly EffectType Type;
             internal readonly byte Percentage;
-            internal BuffEffect(EffectType type, int attack = 0, int armor = 0, int speed = 0, byte percentage = 0)
-            { Type = type; Attack = attack; Armor = armor; Speed = speed; Percentage = percentage; }
+            internal readonly int GainPercent;
+            internal BuffEffect(EffectType type, int attack = 0, int armor = 0, int speed = 0, byte percentage = 0, int gainPercent = 0)
+            { Type = type; Attack = attack; Armor = armor; Speed = speed; Percentage = percentage; GainPercent = gainPercent; }
         }
 
         /// <summary>Key의 한 활성 주기가 소유하는 실제 기여입니다. 정의나 요청 배치를 보관하지 않습니다.</summary>
@@ -86,7 +87,7 @@ namespace NoWebGame.Combat.Stats
             }
         }
 
-        internal BuffChange PrepareBuffChange(BuffContribution previous, EffectType type, byte value, int amount)
+        internal BuffChange PrepareBuffChange(BuffContribution previous, EffectType type, int value, int amount)
         {
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
             // 종료 시 현재 정의를 재계산하지 않고 기록된 기여만 제거합니다.
@@ -95,6 +96,8 @@ namespace NoWebGame.Combat.Stats
             int Rounded(int basis) => checked((int)(checked((long)basis * percentage + 50) / 100));
             var effect = type switch
             {
+                EffectType.HealBoost or EffectType.HealthGainBoost or EffectType.ShieldBoost or EffectType.ShieldGainBoost
+                    => new BuffEffect(type, gainPercent: checked((int)percentage)),
                 EffectType.DamageBoost => new BuffEffect(type, attack: Rounded(BaseAttackDamage)),
                 EffectType.ArmorBoost => new BuffEffect(type, armor: Rounded(BaseArmor)),
                 EffectType.Haste => new BuffEffect(type, speed: Rounded(BaseSpeed)),
@@ -104,6 +107,39 @@ namespace NoWebGame.Combat.Stats
             };
             return new BuffChange(this, previous, effect, true);
         }
+
+        // 기존 활성 기여가 유일한 원본이다. 교체, 롤백, Reset, 만료, Dispose에 별도 예약이나 역산이 없다.
+        // 합계를 long으로 읽어 여러 Key의 합이 int 범위를 벗어나도 제거 과정에서 래핑되지 않게 한다.
+        private long GainTotal(EffectType type)
+        {
+            long sum = 0;
+#if UNITY_EDITOR
+            sum = _directGain[(int)type - (int)EffectType.HealBoost];
+#endif
+            foreach (var item in _buffContributions)
+                if (item.Effect.Type == type) sum += item.Effect.GainPercent;
+            return sum;
+        }
+
+        public long HealBoost => GainTotal(EffectType.HealBoost);
+        public long HealthGainBoost => GainTotal(EffectType.HealthGainBoost);
+        public long ShieldBoost => GainTotal(EffectType.ShieldBoost);
+        public long ShieldGainBoost => GainTotal(EffectType.ShieldGainBoost);
+
+#if UNITY_EDITOR
+        // 격리 검사에서만 사용하는 직접 효과. 실제 콘텐츠는 BuffDefinition과 StackManager를 거친다.
+        private readonly long[] _directGain = new long[4];
+        private void RegisterGainTestBuffers()
+        {
+            foreach (var type in new[] { EffectType.HealBoost, EffectType.HealthGainBoost,
+                                         EffectType.ShieldBoost, EffectType.ShieldGainBoost })
+            {
+                int index = (int)type - (int)EffectType.HealBoost;
+                applier[type] = (self, buff) => self._directGain[index] = checked(self._directGain[index] + buff.Value);
+                remover[type] = (self, buff) => self._directGain[index] = checked(self._directGain[index] - buff.Value);
+            }
+        }
+#endif
 
         // 비율 0도 유효한 기여입니다. 역나눗셈 대신 남은 소유 항목으로 다시 계산합니다.
         private double OwnedPercentageFactor(EffectType type)

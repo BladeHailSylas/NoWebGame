@@ -172,6 +172,8 @@ namespace ExitLab
             d.ApplyStack(new StackKey(dr),Tick);foreach(var step in WaitTicks(2))yield return step;
             Check(Math.Abs(Stats(d).TotalDamageReduction()-.8)<1e-12,"DR active before real damage");
             d.TakeDamage(new DamageData(DamageType.Normal,100,100,0,1,player.transform));
+            Check(Stats(d).Health==1000,"normal damage queued");
+            foreach(var step in WaitTicks(1))yield return step;
             Check(Stats(d).Health==920,"actual Normal100 damage reduced to80");
             foreach(var step in WaitTicks(21))yield return step;Check(Stats(d).TotalDamageReduction()==1,"DR contribution expires");
             var cc=world.Def<CCDefinition>();cc.Type=EffectType.Rooted;cc.duration=20;cc.maxStacks=10;

@@ -14,6 +14,7 @@ using NoWebGame.Combat.Interaction;
 using NoWebGame.Combat.Runtime;
 using NoWebGame.Combat.Stacks.Runtime;
 using NoWebGame.Combat.Stats;
+using NoWebGame.Entities.Relations;
 using NoWebGame.Movement;
 using NoWebGame.Systems.Time;
 using System.Collections.Generic;
@@ -30,7 +31,7 @@ namespace NoWebGame.Entities.Player
     /// </summary>
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "PlayerScripts.Core", "Assembly-CSharp", "PlayerEntity")]
 [DisallowMultipleComponent]
-    public sealed class PlayerEntity : Entity, ITracedStackReceiver, IEntity, IDashable, ITeleportative, IMovementInputSource
+    public sealed class PlayerEntity : Entity, ITracedStackReceiver, IEntity, IDashable, ITeleportative, IMovementInputSource, IResourceHolder
     {
         public Vector2? MovementInput => _actBridge?.MovementInput;
         [Header("Configuration")]
@@ -85,6 +86,8 @@ namespace NoWebGame.Entities.Player
             _context.RegisterStats(_statsBridge);
             _context.RegisterAct(_actBridge);
             _filter = new InteractionFilter(this, _statsBridge, _stackManager);
+            // Awake에서 한 번만 지급한다. 재활성화로 금지를 해제하지 않는다.
+            GainPermissions.Publish(_stackManager, spec.CharacterVariables);
             _controls = new InputSystem_Actions();
             gameObject.TryGetComponent<SpriteManager>(out var spriteManager);
             if (spriteManager is not null)
@@ -144,12 +147,13 @@ namespace NoWebGame.Entities.Player
             {
                 _logger.Warn("Ticker instance missing. Movement tick updates disabled.");
             }
-            _characterVariables = spec.CharacterVariables;
+            _characterVariables = spec.CharacterVariables ?? new List<VariableDefinition>();
             InitStacks();
         }
 
         private void OnDisable()
         {
+            _statsBridge?.InvalidatePendingStats();
             GameplayTraceHooks.Entity(this,"disabled");
             _attacker?.Suspend("OwnerDisabled");
             if (_controls != null)
@@ -182,6 +186,7 @@ namespace NoWebGame.Entities.Player
         private void TickHandler(long tick)
         {
             _stackManager.Tick(tick);
+            if (_statsBridge.IsDead) return;
             _actBridge.Tick(tick);
             _statsBridge.Tick(tick);
             if (tick % 60 is 0)
@@ -263,6 +268,7 @@ namespace NoWebGame.Entities.Player
         {
             foreach (var stack in _characterVariables)
             {
+                if (!stack || GainPermissions.IsPermission(stack)) continue;
                 ApplyTracedStack(new StackKey(stack),0,1,default,new TraceRequestContext(default,"Initialization"));
             }
         }
@@ -275,6 +281,10 @@ namespace NoWebGame.Entities.Player
         {
             spec = newSpec;
         }
+        internal override InteractionFilter GainFilter => _filter;
+        public GainReceipt GainMana(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally) =>
+            ReceiveGain(source, GainResource.Mana, amount, relations);
+
         public new void TakeDamage(DamageData damage)
         {
             _filter.FilterDamage(damage);

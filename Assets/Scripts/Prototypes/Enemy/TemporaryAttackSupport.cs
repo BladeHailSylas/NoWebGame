@@ -43,6 +43,7 @@ namespace NoWebGame.Prototypes.Enemy
                 case AreaMechanism m: Add(m.onEnter); Add(m.onExpire); break;
                 case ProjectileMechanism m:
                     Add(m.onHit); Add(m.onExpire); Add(m.onCompleted); Add(m.onInterrupted); break;
+                case GainMechanism m: Add(m.onSuccess); break;
                 default:
                     error = $"{mechanism.GetType().Name}: 임시 AI는 일반 공격 계열만 지원합니다(Switch/Detect/Dash/Teleport/Summon 제외).";
                     return false;

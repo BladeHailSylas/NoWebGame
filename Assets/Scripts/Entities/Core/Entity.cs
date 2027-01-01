@@ -1,5 +1,7 @@
 using NoWebGame.Combat.Stacks.Definitions;
 using NoWebGame.Moves;
+using NoWebGame.Combat.Stats;
+using NoWebGame.Combat.Interaction;
 using NoWebGame.Systems.Data;
 using NoWebGame.Combat.Stacks.Runtime;
 using NoWebGame.Entities.Relations;
@@ -35,6 +37,26 @@ namespace NoWebGame.Entities.Core
         public void RemoveStack(StackKey key, long tick, int amount = 0)
         {
         }
+
+        // 지원하는 구현체만 수신 필터를 연결한다. 인터페이스와 Entity 참조 모두 이 경로를 사용한다.
+        internal virtual InteractionFilter GainFilter => null;
+        internal GainReceipt ReceiveGain(Entity source, GainResource resource, int amount, TargetRelationMask relations, GainFollowUp follow = null)
+        {
+            var filter = GainFilter;
+            if (filter == null)
+                return GainEvents.Reject(new GainData(resource, amount,
+                    sourceId: source ? source.GetInstanceID() : 0, follow: follow),
+                    GainReason.Unsupported, this ? transform : null);
+            if (filter.TargetDead) return filter.RejectDead(resource, amount, follow);
+            return filter.FilterGain(source, resource, amount, relations, follow);
+        }
+
+        public GainReceipt GainHealth(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally) =>
+            ReceiveGain(source, GainResource.Health, amount, relations);
+        public GainReceipt GainShield(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally) =>
+            ReceiveGain(source, GainResource.Shield, amount, relations);
+        public GainReceipt GainSpecialShield(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally) =>
+            ReceiveGain(source, GainResource.SpecialShield, amount, relations);
 
         public void TakeDamage(DamageData data)
         {

@@ -13,7 +13,7 @@ namespace NoWebGame.Combat.Casting
 {
     public static class SkillUtils
     {
-        public static void ActivateChain(IEnumerable<MechanismData> chains, CastContext ctx, SkillTarget? target = null, string trigger = "Unspecified")
+        public static void ActivateChain(IEnumerable<MechanismData> chains, CastContext ctx, SkillTarget? target = null, string trigger = "Unspecified", string gainId = null)
         {
             if (chains == null || !ctx.Caster) { AttackLog.Write(ctx.Trace, "ChainSkipped", $"trigger={trigger} reason={(chains == null ? "NoChildren" : "MissingCaster")}", true); return; }
             var childIndex = -1;
@@ -36,6 +36,7 @@ namespace NoWebGame.Combat.Casting
                     new FixedVector2(ctx.Caster.position), mech, ctx.Damage, next, ctx.Var, ctx.Exit,
                     ctx.OriginCastPosition, trace: ctx.Trace.Command(), source: $"{ctx.Source}/{trigger}[{childIndex}]");
                 GameplayTraceHooks.Observe(TraceCategory.Mechanism,child.Trace,"ChainRequested",r=> {
+                    if (gainId != null) r.links.receiptId = gainId;
                     r.values=new[]{TraceValue.Integer("childIndex",childIndex),TraceValue.Text("source",trigger),TraceValue.Boolean("retarget",chain.requireRetarget),
                         TraceValue.Text("targetSource",chain.targetSource.ToString()),TraceValue.Text("childCommandId",GameplayTraceHooks.Id(child.Trace.CommandId))};
                 });

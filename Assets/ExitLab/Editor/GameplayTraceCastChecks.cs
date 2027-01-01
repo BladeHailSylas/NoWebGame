@@ -96,9 +96,9 @@ namespace ExitLab
                 Call(f,"Cast",new object[]{new[]{SkillSlot.Attack,SkillSlot.Attack}});
                 Check(stats.Stats.Mana==80 && attacker.IsPending(SkillSlot.Attack) && scheduler.GetAllEntries().Count==2,mode+" one admission, actual Mana/CD/Pending");
                 Call(f,"Step",2);
-                Check(parent.Count==1 && child.Count==0 && stats.Stats.Health==25 && !attacker.IsPending(SkillSlot.Attack),mode+" execution/damage and Pending release");
+                Check(parent.Count==1 && child.Count==0 && stats.Stats.Health==100 && !attacker.IsPending(SkillSlot.Attack),mode+" execution queues damage and releases Pending");
                 Call(f,"Step",1);
-                Check(child.Count==1 && stats.Stats.Mana==80 && clock.TickCount==3,mode+" one child, no child root cost");
+                Check(stats.Stats.Health==25 && child.Count==1 && stats.Stats.Mana==80 && clock.TickCount==3,mode+" one child, no child root cost");
                 Call(f,"Step",1);Call(f,"Cast",new object[]{new[]{SkillSlot.Attack}});attacker.CancelPending("G2Cancel");
                 Call(f,"Step",4);
                 Check(parent.Count==1 && stats.Stats.Mana==60 && !attacker.IsPending(SkillSlot.Attack),mode+" cancellation does not refund or rerun");
@@ -134,7 +134,7 @@ namespace ExitLab
             var chain=rows.First(r=>r.eventName=="ChainRequested");
             Check(chain.links.causedByEffectId==execution.links.effectId && chain.links.parentCommandId==commit.links.commandId,"child keeps parent command and causal effect separately");
             Check(rows.Any(r=>r.eventName=="ExecutionStarted" && r.links.commandId==chain.links.commandId),"actual child execution joins request");
-            var math=rows.Single(r=>r.eventName=="DamageCalculated");var applied=rows.Single(r=>r.eventName=="DamageApplied");
+            var math=rows.Single(r=>r.eventName=="DamageCalculated");var applied=rows.Single(r=>r.eventName=="DamageBatchApplied");
             Check(math.links.damageId==applied.links.damageId && math.links.effectId==execution.links.effectId,"damage calculation and application join actual effect");
             Check(Value(math,"drProduct").number==.75 && Value(math,"drClamped").number==.75 && Value(math,"afterInteger").number==75,"written damage math retains fractional DR");
             Check(Value(applied,"hpBefore").integer==100 && Value(applied,"hpAfter").integer==25,"actual HP delta is distinct from request/calculation");
@@ -151,7 +151,7 @@ namespace ExitLab
             var owner=ownerKind=="null"?null:new GameObject("Death callback owner");
             try
             {
-            var session=Begin("death-"+ownerKind);var stats=new StatsContainer(new BaseStatsContainer(100,0,10,0,100,0,0));
+            var session=Begin("death-"+ownerKind);var clock=new Ticker();var stats=new StatsContainer(new BaseStatsContainer(100,0,10,0,100,0,0),clock);
             if(owner)typeof(StatsContainer).GetField("TraceOwner",Hidden).SetValue(stats,owner.transform);
             if(ownerKind=="destroyed")UnityEngine.Object.DestroyImmediate(owner);
             var callbacks=0;
@@ -159,10 +159,12 @@ namespace ExitLab
             typeof(StatsContainer).GetEvent("Died",Hidden).GetAddMethod(true).Invoke(stats,new object[]{reset});
             var trace=AttackTrace.Root(null).Command().Effect().Damage();
             stats.ReduceStat(ReduceType.Health,new DamageData(DamageType.Fixed,100,200,0,1,null,trace));
-            Check(callbacks==1 && stats.Health==100 && !stats.IsDead,"death callback resets synchronously exactly once: "+ownerKind);
+            Check(callbacks==0 && stats.Health==100,"death deferred until next tick");
+            clock.Step();
+            Check(callbacks==1 && stats.Health==100 && !stats.IsDead,"death callback resets exactly once at next tick: "+ownerKind);
             Finish(session);
             var rows=File.ReadAllLines(session.FilePath).Select(JsonUtility.FromJson<TraceRecord>).ToArray();
-            var applied=rows.Single(r=>r.eventName=="DamageApplied");
+            var applied=rows.Single(r=>r.eventName=="DamageBatchApplied");
             Check(Value(applied,"hpAfter").integer==0 && Value(applied,"deadAfter").boolean,"damage snapshot captured before callback reset");
             Check(long.Parse(applied.seq)<long.Parse(rows.Last(r=>r.eventName=="StatsReset").seq),"damage before callback Reset evidence order");
             var math=rows.Single(r=>r.eventName=="DamageCalculated");Check(Value(math,"fixedBypass").boolean && !Value(math,"drClamped").known,"Fixed damage does not invent DR application");

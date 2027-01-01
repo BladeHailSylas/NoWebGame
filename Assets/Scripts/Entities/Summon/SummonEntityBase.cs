@@ -12,6 +12,7 @@ using NoWebGame.Combat.Interaction;
 using NoWebGame.Combat.Runtime;
 using NoWebGame.Combat.Stacks.Runtime;
 using NoWebGame.Combat.Stats;
+using NoWebGame.Entities.Relations;
 using NoWebGame.Movement;
 using NoWebGame.Systems.Time;
 using System.Collections.Generic;
@@ -34,7 +35,7 @@ using Time = NoWebGame.Systems.Time;
 namespace NoWebGame.Entities.Summon
 {
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Moves.ObjectEntity", "Assembly-CSharp", "SummonEntityBase")]
-    public abstract class SummonEntityBase : Entity, IMovementInputSource
+    public abstract class SummonEntityBase : Entity, IMovementInputSource, IResourceHolder
     {
         public Vector2? MovementInput => _actBridge?.MovementInput;
         [Header("Configuration")]
@@ -90,6 +91,7 @@ namespace NoWebGame.Entities.Summon
             _context.RegisterVariableStorage(_storage);
             _context.RegisterStackManager(_stackManager);
             _filter = new InteractionFilter(this, _statsBridge, _stackManager);
+            GainPermissions.Publish(_stackManager, GainPermissions.Defaults());
         }
 
         private bool ValidateDependencies()
@@ -121,6 +123,7 @@ namespace NoWebGame.Entities.Summon
 
         private void OnDisable()
         {
+            _statsBridge?.InvalidatePendingStats();
             GameplayTraceHooks.Entity(this,"disabled");
             _attacker?.Suspend("OwnerDisabled");
             _actBridge?.ClearMovementInput();
@@ -136,6 +139,7 @@ namespace NoWebGame.Entities.Summon
             if (_statsBridge.IsDead)
             {
                 Die();
+                return;
             }
             _stackManager.Tick(tick);
             _actBridge.Tick(tick);
@@ -168,6 +172,10 @@ namespace NoWebGame.Entities.Summon
         }
         
         
+        internal override InteractionFilter GainFilter => _filter;
+        public GainReceipt GainMana(Entity source, int amount, TargetRelationMask relations = TargetRelationMask.Self | TargetRelationMask.Ally) =>
+            ReceiveGain(source, GainResource.Mana, amount, relations);
+
         public new void TakeDamage(DamageData damage)
         {
             Debug.Log("Taking damage");

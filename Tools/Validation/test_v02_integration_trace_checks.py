@@ -53,6 +53,13 @@ def main():
             for index, row in enumerate(rows, 1): row['seq'] = str(index)
             rows[-1]['health'].update(lastWrittenSeq=str(len(rows)-1), written=str(len(rows)-1))
 
+        # Keep historic manifests usable when the new death-window case is absent.
+        if 'Damage.Window' in entries:
+            verify('Damage.Window', 'dead cast falsely accepted by policy',
+                   lambda r: first(r, 'CastRejected').update(reason='PendingCast'))
+            verify('Damage.Window', 'AI decision after death',
+                   lambda r: first(r, 'AIChoice').update(tick='301'))
+
         cc = 'V2.Projectile.Rooted'
         verify(cc, 'wrong causal effect despite matching domain',
                lambda r: first(r, 'ChainRequested')['links'].update(causedByEffectId='foreign'))
@@ -65,7 +72,7 @@ def main():
         verify('V2.Chains.Miss', 'wrong classified exit with equal no-hit result',
                lambda r: first(r, 'EffectEnded').update(reason='MovementBlocked'))
         verify('V2.EnemySelfDamage10', 'Trigger damage loses consumption causality',
-               lambda r: first(r, 'DamageApplied')['links'].update(effectId='foreign'))
+               lambda r: checks.damage_results(r)[0]['links'].update(effectId='foreign'))
         verify('V2.NaturalLifetime', 'incomplete footer is not domain failure', lambda r: r.pop(), 'Inconclusive')
         verify('V2.NaturalLifetime', 'domain FAIL preserved despite incomplete footer', lambda r: r.pop(), 'Inconclusive', True)
     print(json.dumps({'passed': len(passed), 'checks': passed}, indent=2))

@@ -45,6 +45,7 @@ namespace ExitLab
                 Check(AttackTrace.Root(go.transform).AttackId != root.AttackId, "independent attacks");
                 Check(effect.Damage().DamageId != effect.Damage().DamageId, "independent damage attempts");
                 var mech = new DamageMechanism();
+                mech.ConfigureRelativeTargets(TargetRelationMask.Self);
                 var a = new SkillCommand(go.transform, TargetMode.TowardsSelf, default, mech, default, trace: first);
                 var b = new SkillCommand(go.transform, TargetMode.TowardsSelf, default, mech, default, trace: child);
                 Check(a.Equals(b) && a.GetHashCode() == b.GetHashCode(), "trace does not change command equality");
@@ -58,16 +59,21 @@ namespace ExitLab
                 Check(lines.Count == 1, "detail off");
                 AttackLog.Enabled = false; AttackLog.Write(first, "Probe", "hidden"); Check(lines.Count == 1, "disabled");
                 AttackLog.Enabled = true;
-                var stats = new StatsContainer(new BaseStatsContainer(1000, 0, 0, 0, 100, 0, 0));
+                var clock = new NoWebGame.Systems.Time.Ticker();
+                var stats = new StatsContainer(new BaseStatsContainer(1000, 0, 0, 0, 100, 0, 0), clock);
                 stats.ReduceStat(ReduceType.Health, new DamageData(DamageType.Fixed, 100, 100, attacker: go.transform, trace: effect.Damage()));
-                Check(stats.Health == 900 && lines.Exists(x => x.Contains("stage=DamageApplied") && x.Contains("health=1000->900")), "actual HP delta");
+                Check(stats.Health == 1000, "direct request leaves HP until next tick");
+                clock.Step();
+                Check(stats.Health == 900 && lines.Exists(x => x.Contains("stage=DamageBatchApplied") && x.Contains("health=1000->900")), "actual HP delta");
                 stats.ReduceStat(ReduceType.Health, new DamageData(DamageType.Fixed, 100, 0, trace: effect.Damage()));
                 Check(stats.Health == 900 && lines.Exists(x => x.Contains("reason=NonPositiveValue")), "zero damage reason");
                 typeof(StatsContainer).GetProperty("Shield").SetValue(stats, 150);
                 stats.ReduceStat(ReduceType.Health, new DamageData(DamageType.Fixed, 100, 100, trace: effect.Damage()));
+                clock.Step();
                 Check(stats.Health == 900 && stats.Shield == 50 && lines.Exists(x => x.Contains("shield=150->50") && x.Contains("healthDelta=0")), "shield absorbs without HP loss");
                 var victim = go.AddComponent<TemporaryAITarget>();
                 var context = new Context(victim, go, go.transform, null, null, null, null);
+                context.RegisterScheduler(new NoWebGame.Systems.Time.DelayScheduler(), clock);
                 var bridge = new StatsBridge(context, new BaseStatsContainer(1000, 0, 0, 0, 100, 0, 0));
                 var storage = new VariableStorage();
                 var stack = new StackManager(context, storage);
@@ -75,10 +81,14 @@ namespace ExitLab
                 policy.FilterDamage(new DamageData(DamageType.Fixed, 100, 100, trace: effect.Damage()));
                 Check(bridge.Stats.Health == 1000 && lines.Exists(x => x.Contains("reason=DamagePolicyDenied")), "missing neutral permission denies damage");
                 policy.FilterDamage(new DamageData(DamageType.Fixed, 100, 100, attacker: go.transform, trace: effect.Damage()));
+                clock.Step();
                 Check(bridge.Stats.Health == 900 && lines.Exists(x => x.Contains("damagePolicyRelation=Self") && x.Contains("allowed=True")), "self policy allows once");
                 var request = new ExplicitAttackTarget(null, null, TargetRelationMask.Enemy, () => false);
-                Check(request.Validate(go.transform, mech) == "RequestLifetimeEnded", "lifetime reason priority");
-                var missing = new SkillCommand(null, TargetMode.TowardsEntity, default, mech, default, trace: first);
+                // 수명과 시전자 누락 검사는 유효한 적 대상 정책으로 진행한다.
+                var enemyDamage = new DamageMechanism();
+                enemyDamage.ConfigureRelativeTargets(TargetRelationMask.Enemy);
+                Check(request.Validate(go.transform, enemyDamage) == "RequestLifetimeEnded", "lifetime reason priority");
+                var missing = new SkillCommand(null, TargetMode.TowardsEntity, default, enemyDamage, default, trace: first);
                 new SkillRunner(null).Activate(missing);
                 Check(lines.Exists(x => x.Contains("stage=ExecutionRejected") && x.Contains("MissingCasterOrMechanism")), "runner rejection");
                 // 기존 실제 명중/AI/Chain 회귀 검사를 로그 활성 상태로 수행합니다.

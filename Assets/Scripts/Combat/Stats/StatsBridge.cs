@@ -26,22 +26,42 @@ namespace NoWebGame.Combat.Stats
             _context = context;
             Stats = new StatsContainer(baseStats)
             {
+                Receiver = this,
                 TraceOwner = context.Owner ? context.Owner.transform : null
             };
-            // 취소 콜백이 새 대상을 찾더라도 사망한 소유자는 이미 제외되어야 합니다.
-            Stats.Died += () =>
-            {
-                var owner = _context.Owner;
-                if (!owner) return;
-                _targetableBeforeDeath = owner.targetable;
-                owner.targetable = false;
-            };
-            Stats.Died += () => _context.Attacker?.CancelPending("CasterDead");
             Stats.Revived += () =>
             {
                 // 사망 전부터 선택 불가였던 대상은 초기화로 활성화하지 않습니다.
                 if (_context.Owner) _context.Owner.targetable = _targetableBeforeDeath;
             };
+        }
+
+        internal DamageBatchProcessor Batches => _context.DamageBatches;
+        internal bool Active => _context.Owner && _context.Owner.isActiveAndEnabled;
+        internal Interaction.InteractionFilter GainPolicy { get; set; }
+        internal GainReason CheckGain(in GainData data) => GainPolicy?.CheckGain(data) ?? GainReason.Unsupported;
+        internal GainReceipt RequestGain(GainData data, GainReason reason) =>
+            Gains?.Enqueue(Stats, data, reason) ?? GainEvents.Reject(data, GainReason.WrongClock, Stats?.TraceOwner);
+
+        internal GainBatchProcessor Gains => _context.Gains;
+        internal void InvalidatePendingStats()
+        {
+            Stats.InvalidateGains();
+            Batches?.Discard(Stats, "OwnerDisabled");
+        }
+
+        internal void ExcludeDeadTarget()
+        {
+            var owner = _context.Owner;
+            if (!owner) return;
+            _targetableBeforeDeath = owner.targetable;
+            owner.targetable = false;
+        }
+
+        internal void CancelDeadCaster()
+        {
+            _context.Attacker?.CancelPending("CasterDead");
+            _context.Act?.ClearMovementInput();
         }
 
         public void Tick(long tick)
@@ -67,8 +87,9 @@ namespace NoWebGame.Combat.Stats
                     TraceValue.Integer("attack",data.Attack),TraceValue.Integer("value",data.Value),TraceValue.Number("ap",data.APRatio),TraceValue.Number("amplitude",data.Amplitude)};
             });
             AttackLog.Write(data.Trace, "StatsReceived", $"health={Stats.Health} shield={Stats.Shield} specialShield={Stats.SpecialShield}");
+            if (!Active) return;
+            Stats.QueueDamage(data);
             _context.SpriteManager?.Flash();
-            Stats.ReduceStat(ReduceType.Health, data);
         }
         public void ResetStats()
         {
@@ -79,10 +100,6 @@ namespace NoWebGame.Combat.Stats
         {
             return Stats.Speed / 1000f;
         }
-        private void ReduceStat(ReduceType stat, int amount, int apRatio = 0, DamageType type = DamageType.Normal)
-        {
-            Stats.ReduceStat(stat, amount, apRatio, type);
-        }
 
         public void TryApply(BuffData data)
         {
@@ -92,7 +109,7 @@ namespace NoWebGame.Combat.Stats
 
         // Stack 전용 경로는 성공/복구 가능한 기여 기록을 그대로 전달합니다.
         internal StatsContainer.BuffChange PrepareBuffChange(StatsContainer.BuffContribution previous,
-            EffectType type, byte value, int amount) => Stats.PrepareBuffChange(previous, type, value, amount);
+            EffectType type, int value, int amount) => Stats.PrepareBuffChange(previous, type, value, amount);
 
         public void TryRemove(BuffData data)
         {

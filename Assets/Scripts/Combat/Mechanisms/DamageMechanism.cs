@@ -44,7 +44,7 @@ namespace NoWebGame.Combat.Mechanisms
             });
             if (!Targeting.AcceptsVersion("Damage")) return;
             vul.TakeDamage(new DamageData(type, ctx.Damage.Attack, damageValue, finalAP, finalDA, ctx.Caster, damageTrace));
-            AttackLog.Write(damageTrace, "DamageReceiverReturned", "hpChange=SeeDamageAppliedOrReceiverImplementation");
+            AttackLog.Write(damageTrace, "DamageReceiverReturned", "hpChange=SeeDamageBatchAppliedOrReceiverImplementation");
             //Debug.Log($"I hit {ctx.Target.name} with DamageData({param.type}, {ctx.Damage.Attack}, {param.damageValue}, {ctx.Caster})");
             SkillUtils.ActivateChain(onHit, ctx, trigger: "onHit");
             //Debug.Log("Damage: OnHit FollowUps are cast");

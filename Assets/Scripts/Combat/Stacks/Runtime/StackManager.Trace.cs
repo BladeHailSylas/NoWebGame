@@ -176,6 +176,7 @@ namespace NoWebGame.Combat.Stacks.Runtime
                     TraceValue.Integer("contributionAttackBefore",before.BuffEffect.Attack),TraceValue.Integer("contributionAttackAfter",after.BuffEffect.Attack),
                     TraceValue.Integer("contributionArmorBefore",before.BuffEffect.Armor),TraceValue.Integer("contributionArmorAfter",after.BuffEffect.Armor),
                     TraceValue.Integer("contributionSpeedBefore",before.BuffEffect.Speed),TraceValue.Integer("contributionSpeedAfter",after.BuffEffect.Speed),
+                    TraceValue.Integer("gainBefore",before.BuffEffect.GainPercent),TraceValue.Integer("gainAfter",after.BuffEffect.GainPercent),
                     TraceValue.Integer("percentageBefore",before.BuffEffect.Percentage),TraceValue.Integer("percentageAfter",after.BuffEffect.Percentage),
                     TraceValue.Integer("attackBefore",before.Attack),TraceValue.Integer("attackAfter",after.Attack),TraceValue.Integer("armorBefore",before.Armor),TraceValue.Integer("armorAfter",after.Armor),
                     TraceValue.Integer("speedBefore",before.Speed),TraceValue.Integer("speedAfter",after.Speed),TraceValue.Number("apBefore",before.AP),TraceValue.Number("apAfter",after.AP),TraceValue.Number("drBefore",before.DR),TraceValue.Number("drAfter",after.DR)};
