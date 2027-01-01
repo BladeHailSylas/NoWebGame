@@ -22,6 +22,9 @@ MonoBehaviour:
   baseSpeed: 8000
   CharacterVariables:
   - {fileID: 11400000, guid: bedf8f5819192ee48bf1fa1c7eacfe1d, type: 2}
+  - {fileID: 11400000, guid: 7be2cc14819847ada733357a6eb74473, type: 2}
+  - {fileID: 11400000, guid: b8e31d0ad3c2405796f5af1622a9ca7f, type: 2}
+  - {fileID: 11400000, guid: 8450ba386dc44d79be25b3dd524193cd, type: 2}
   attack:
     slot: 0
     mode: 0
