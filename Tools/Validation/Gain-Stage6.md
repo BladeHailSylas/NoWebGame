@@ -1,6 +1,6 @@
 # Gain 6단계 통합 회귀
 
-5단계 Extended 15건은 사용자가 통과를 확인했다. 아래 6단계 결과는 아직 미판정이다. 실제 실행 전 기준과 판정 방법을 기록한다.
+5단계 Extended 15건과 6단계 Extended 재검사 26건이 모두 PASS다. [수동 기록지](Gain-Stage6-Manual.md)의 M1~M5 총 7개 행도 PASS로 확정해 2027-01-01 Gain 구현 및 검증을 완료했다. 아래는 재현 절차다.
 
 ## 실행
 
@@ -38,4 +38,4 @@ Python은 `python -B .\Tools\Validation\run_gain_stage6.py --extended`를 사용
 3. GainRegressionChecks.RunSessions의 off-results.csv와 on-results.csv 열은 세션, 순번, 접수 Tick, 자원, 요청량, 상태, 사유, 전후값, 실제량, 초과량 순서다. 두 cost.csv에서 stepStopwatchTicks × 1000 / frequency로 Step 소요 ms를 비교한다. 요청 생성과 파일 기록은 제외한다. 다른 사양의 절대 시간을 합격 기준으로 삼지 않는다.
 4. 기본 검사에는 test_v02_trace_checks.py가 포함된다. Extended의 V02IntegrationChecks.Run은 해당 실행의 15개 통합 증빙으로 test_v02_integration_trace_checks.py를 실행한다. Attempts의 마지막 증빙 폴더에서 reader-manifest.json과 각 py.log를 확인한다.
 5. 같은 폴더의 archive-status.json은 기존 보관본을 이용한 판독기 회귀만 나타낸다. 저장소 상위 G0/logs의 T12·T13과 audit-results/v02-final-20261211/smoke/v1의 V4 증빙이 있을 때 각각 v03·v04 판독기 변조 검사를 실행한다. 해당 자료가 없으면 NOT_EVALUATED로 남긴다. 보관본 판독 실패는 FAIL이다. 이 결과로 현행 코드가 외부 씬의 30주기·3회 Play 재시작·Trigger 에셋 검사를 새로 통과했다고 판단할 수 없다.
-6. [수동 검증 절차](Gain-Stage6-Manual.md)에서 실제 입력, 화면, Play 재시작 및 장시간 관찰을 별도 기록한다. 자동 통과와 수동 미판정은 함께 표시한다. 외부 PGBattlefield와 Trigger 검증 에셋은 현재 자동 동기화 대상에 없으며 새 실행 결과는 미판정이다.
+6. [수동 검증 절차](Gain-Stage6-Manual.md)에서 실제 입력, 화면, Play 재시작 및 장시간 관찰을 별도 기록한다. 자동 결과와 수동 항목별 판정을 구분한다. 외부 PGBattlefield와 Trigger 검증 에셋은 현재 자동 동기화 대상에 없으며 새 실행 결과는 미판정이다.
